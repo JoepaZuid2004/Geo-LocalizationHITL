@@ -2,7 +2,7 @@ Geo-LocalizationHITL
 
 A human-in-the-loop (HITL) spatial decision support system (SDSS) that helps investigative and OSINT journalists verify a claimed image location. MSc thesis project (GIMA). The goal is transparent, deterministic and defensible verification, not maximum benchmark accuracy.
 
-Status: design settled (27 Nov 2026), implementation starting. The tool must be done by early January 2027. Build one component at a time when asked; don't scaffold the whole structure at once. Prefer a simple working version over a complete one.
+Status: design settled (27 Nov 2026), GLOBE pilot completed (30 Nov 2026), implementation starting. The tool must be done by early January 2027. Build one component at a time when asked; don't scaffold the whole structure at once. Prefer a simple working version over a complete one.
 
 How we work together
 I'm a student and want to understand every line and every structural choice. Prefer simple, readable code over clever code.
@@ -12,36 +12,37 @@ When you introduce a concept, library or pattern I may not know, explain it in 1
 Comments explain why, not what.
 Challenge my design: if you see a better approach or a problem, say so before implementing.
 Don't commit or push unless asked.
-Current phase: GLOBE pilot
+Current phase: build the GLOBE stream (streams/globe.py), then PLONK
 
-Everything downstream depends on GLOBE producing clean clues, so this comes first.
+GLOBE pilot result (30 Nov 2026, 50 OSV-5M images, one per country; pilot code tagged globe-pilot):
+- Country correct: 36% (original prompt) vs 34% (JSON schema prompt); errors are mostly neighbouring countries.
+- Schema prompt with guided decoding: JSON 100% valid, but clues mostly unusable: many "null" placeholder clues, driving_side always LEFT, country_name/phone_code mostly invented. Boxes land on real objects but often on the wrong part.
+- Decision: GLOBE gives only reasoning + country/city; the journalist enters all clues. No clue extraction, crops or detector from GLOBE. Rationale: self-hosting (hard constraint) means a small model, so the human is a necessary part of the system, not an add-on; AI-suggested clues also invite automation bias.
 
-Run GLOBE locally: full BF16 via vllm serve on the HPC (evaluation), GGUF (Q8_0 or Q4_K_M, plus its vision projector mmproj file) via llama.cpp on the laptop (demo).
-Write a prompt (in prompts/) that asks for the clue schema below as JSON; enforce it with guided decoding / a JSON schema where the server supports it.
-Run on ~50 OSV-5M images and check per field: is the JSON valid, are the clues correct, does the country/city prediction hold, are the boxes usable?
-Decide on crops: if GLOBE's boxes are poor or missing, add a detector (GroundingDINO tiny or OWLv2, both Apache-2.0) that boxes the clue text GLOBE names.
-Compare BF16 with the quantized version on the same images. Pilot code lives in pilot/ and may be throwaway; what works moves into streams/.
+Running GLOBE: BF16 via vllm serve on the HPC (batch jobs, outputs cached). Settings: GLOBE's original prompt (prompts/globe_original_v1.txt), temperature 0, seed 0, prefix caching off (needed for identical repeated outputs), max_pixels ≈ 1 MP, max_tokens 2048. The client is model-agnostic (any local OpenAI-compatible endpoint); a 4-bit GGUF via llama.cpp is only a future option for an in-class demo, not part of the evaluation.
 Core workflow
 Input: an image + a claimed location (+ optional claimed time). Free-text context (source, story) is stored but only shown to the journalist at the final assessment (linear sequential unmasking, Dror & Kukucka, 2021); no component computes with it. The AI streams only ever see the image.
 AI Stream 1 – PLONK (Dufour et al.): a probability density over the globe.
-AI Stream 2 – GLOBE (GLOBE-Qwen2.5VL-7B): reasoning text, a country/city prediction and structured clues with crops.
-Human review: the journalist confirms, corrects, dismisses or adds clues. Only confirmed clues go to the lookups.
-Geospatial evidence: confirmed clues are matched against local lookup tables → constraint layers per country; place names → cities500 factor layer.
+AI Stream 2 – GLOBE (GLOBE-Qwen2.5VL-7B): reasoning text and a country/city prediction (GLOBE's original prompt, as trained). No structured clues.
+Human clues: the journalist reads GLOBE's reasoning (shown as unverified AI hints), inspects the image and enters clues from a fixed list. Only clues entered by the journalist go to the lookups.
+Geospatial evidence: the journalist's clues are matched against local lookup tables → constraint layers per country; place names → cities500 factor layer.
 SDSS fusion: every source becomes an evidence layer on an H3 grid; layers are fused into one probability surface.
 Verdict: a rule-based decision tree gives supported / contradicted / inconclusive with a reason code. No LLM orchestrator.
 Check requests: fixed templates, triggered by the rule that stopped the tree, tell the journalist what evidence is missing.
 Human evidence: the journalist adds external evidence from tools the system can't reach (Google Earth, Street View, …) via a form: type (location match / area ruled out / supporting region), geometry drawn on the map, source tool, strength (weak / moderate / strong), note. The tree re-runs.
 Final verdict: the loop ends when the journalist gives the final verdict. Tool verdict and human verdict are stored separately.
 Audit trail + case database: every step is logged (W3C PROV) and every case is stored.
-Clue schema (GLOBE output, draft – refine in the pilot)
+GLOBE output and clue schema
+GLOBE output (parsed from its <think> / <answer> text; the country name is converted to ISO-2 in code via GeoNames countryInfo):
 json
-{"reasoning": "...",
- "prediction": {"country": "GR", "city": "Thessaloniki"},
- "clues": [{"id": 1, "object_id": "a", "type": "script",
-            "value": "GREEK", "text": "ΦΑΡΜΑΚΕΙΟ", "box": [x1, y1, x2, y2]}]}
-type: script | driving_side | phone_code | country_name | place_name | other. Only the first five map to a lookup; other is shown to the human but not used by the rules.
-object_id groups clues from the same object (one sign, one shop), which share weight. The human can regroup during review.
-box may be null; then the crop comes from the detector.
+{"reasoning": "...", "prediction": {"country": "GR", "city": "Thessaloniki"}}
+Clue (entered by the journalist):
+json
+{"id": 1, "object_id": "a", "type": "script", "value": "GREEK", "text": "ΦΑΡΜΑΚΕΙΟ", "box": null}
+type: script | driving_side | phone_code | country_name | place_name; each maps to a lookup.
+object_id groups clues from the same object (one sign, one shop), which share weight.
+box is optional: a region the journalist marks on the image, for the audit trail only.
+In the rules below, "confirmed clue" means a clue entered by the journalist.
 Geospatial evidence
 
 Lookup tables (GeoINT by marouane53, mostly from Geo-Sleuth) + GeoNames + Natural Earth, stored locally:
@@ -86,7 +87,7 @@ Minimum value	0.05
 Weak countries	0.5
 GLOBE rest of country	0.5
 Hard constraints
-Sensitive content stays local: image, crops, clues, claim, context, all AI inference and the audit trail run on the user's machine or a controlled self-hosted environment (newsroom GPU, university HPC, EU cloud). No AI APIs, no reverse image search; nothing derived from the image leaves.
+Sensitive content stays local: image, clues, claim, context, all AI inference and the audit trail run on the user's machine or a controlled self-hosted environment (newsroom GPU, university HPC, EU cloud). No AI APIs, no reverse image search; nothing derived from the image leaves.
 GLOBE's README uses the openai client: that client must only ever point at the local vLLM / llama.cpp endpoint, never at an external API.
 Allowed online: basemap/satellite tiles and geocoding of place names. Log every outbound call (what, where, when).
 Open source: open-source dependencies and open-weight models only. Ask before adding a dependency. Prefer MIT/BSD/Apache.
@@ -95,12 +96,11 @@ Human has the final say: the tool never finalises a verdict; all AI output can b
 Traceable: every verdict links back to its evidence via the audit trail.
 Sensitive data stays out of the repo: case images, claims, sources and the case database live outside the repo (path in config.local.yaml, gitignored). Tests use public or synthetic data only.
 Audit trail and cases
-W3C PROV: entities (image, clue versions, layers, verdicts), activities (plonk_run, globe_run, review_clue, lookup, fuse, evaluate_rules, add_evidence, final_assessment), agents (journalist, PLONK, GLOBE, rule code).
+W3C PROV: entities (image, clue versions, layers, verdicts), activities (plonk_run, globe_run, enter_clue, lookup, fuse, evaluate_rules, add_evidence, final_assessment), agents (journalist, PLONK, GLOBE, rule code).
 Per case: events.jsonl, append-only, one event per line, each with the hash of the previous line (hash chain). Nothing is overwritten: a corrected clue is a new version with wasDerivedFrom the old one; dismissed clues stay with status "dismissed".
 Log model versions, prompt hashes, lookup-table hashes and the parameter set, so a case can be re-run with the same verdict.
 Case database: local SQLite, one row per case (id, claim lat/lon, status, tool verdict, final verdict, timestamps, path to JSONL). The map view reads it; the JSONL is the source of truth. Optional export to PROV-JSON.
 Open decisions (don't decide these on your own; propose options)
-Crops: GLOBE boxes vs detector (pilot).
 PLONK checkpoint: OSV-5M vs YFCC.
 Claim area: how a claim (point or place name) becomes an area (e.g. point + 20 km, geocoded via cities500).
 Use of claimed time: only the switched year in driving_side, or just logged for the human.
@@ -108,15 +108,17 @@ Interface details (keep simple, e.g. Streamlit + map; build last).
 Evaluation (Objective 3)
 RQ3: how accurately does the PoC verify claimed image locations, and how does human input affect this compared to a fully automated baseline?
 RQ4: to what extent does disagreement between independent streams indicate unreliable verdicts? (analyse with R7 switched off)
-Benchmark: OSV-5M images with the true place as claim, plus false claims at 25 / 200 / 750 / 2,500 km (GeoNames populated places). Validation/test split.
+Benchmark: OSV-5M images with the true place as claim, plus false claims at 25 / 200 / 750 / 2,500 km (GeoNames populated places). Validation/test split. The 50 GLOBE pilot images are validation data and must be excluded from the test set. OSV-5M's drive_side column is unreliable (GB and UY both 0); use driving_side.json instead.
+Variants: A automated (PLONK + GLOBE, no clues); B simulated journalist enters clues from the ground truth, with error rates; C = B + simulated external evidence after check requests.
+Limitation to report: OSV-5M images are low-resolution dashcam photos with little text, unlike most images journalists verify.
 Metrics per distance level: false support rate (headline), false contradiction rate, inconclusive rate; time and peak VRAM per image.
 Compare: automated vs simulated human input; ablations (each stream alone, without lookups, R6/R7 on/off); sensitivity (minimum value 0.01 / 0.05 / 0.1, GLOBE country value 0.3 / 0.5 / 0.7, weight sharing on/off, external-evidence floors).
 Run the AI streams once per image and cache outputs; variants only re-run fusion and the tree.
 Build order: pipeline end to end from the command line → evaluation → interface last.
 Layout (proposal; suggest an update to this file when it changes)
-pilot/ – GLOBE pilot scripts (throwaway)
+pilot/ – pilot scripts (throwaway; GLOBE pilot preserved under git tag globe-pilot)
 streams/ – plonk.py, globe.py, shared output format
-clues/ – clue schema, validation, crops/detector
+clues/ – clue schema and validation of the journalist's clues
 lookups/ – loading the tables, clue → constraint layer
 sdss/ – H3 grid, layers, fusion, decision tree, check-request templates
 audit/ – event log, hash chain, PROV mapping

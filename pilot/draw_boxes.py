@@ -59,7 +59,12 @@ def main() -> None:
     scale_y = info["height"] / info["model_input_height"]
 
     original = Image.open(args.image).convert("RGB")
-    font = load_font(36)
+    # Scale line and text with the image: a fixed 5 px line covered whole text boxes
+    # on the 512 px high OSV-5M images.
+    line = max(1, round(min(original.size) / 300))
+    font_size = max(12, round(original.height / 35))
+    font = load_font(font_size)
+    banner = round(font_size * 1.6)
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     clues = record["parsed"]["clues"]
@@ -81,12 +86,16 @@ def main() -> None:
               f"{'' if inside else '  WARNING: outside model input'}")
 
         colour = TYPE_COLOURS.get(clue["type"], "white")
-        img = original.copy()
+        # The label goes in a black strip added above the image, so it covers nothing.
+        img = Image.new("RGB", (original.width, original.height + banner), "black")
+        img.paste(original, (0, banner))
         draw = ImageDraw.Draw(img)
-        draw.rectangle(orig, outline=colour, width=5)
-        # Label in a dark banner at the top, so it never covers the image content.
-        draw.rectangle([0, 0, img.width, 50], fill="black")
-        draw.text((10, 6), label, fill=colour, font=font)
+        draw.text((6, round(font_size * 0.25)), label, fill=colour, font=font)
+        # Pillow draws the outline inwards from the given corners; widening the corners
+        # by the line width puts the line just outside the box, so the content stays visible.
+        bx1, by1, bx2, by2 = orig
+        draw.rectangle([bx1 - line, by1 - line + banner, bx2 + line, by2 + line + banner],
+                       outline=colour, width=line)
 
         name = f"{args.result.stem}_clue{n}_{clue['object_id']}_{clue['type']}"
         img.save(args.out_dir / f"{name}.png")

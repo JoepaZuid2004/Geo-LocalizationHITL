@@ -86,7 +86,12 @@ config.local.yaml
 models/
 
 # Data and outputs
-data/
+# Everything in data/ is ignored except licence notes (*.md) and small reference tables
+# listed here one by one, so a large file can never slip in by accident.
+data/**
+!data/**/
+!data/**/*.md
+!data/geonames/countryInfo.txt
 outputs/
 
 # Map tiles
