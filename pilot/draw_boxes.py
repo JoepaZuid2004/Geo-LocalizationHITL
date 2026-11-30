@@ -1,6 +1,8 @@
-"""Draw GLOBE's clue boxes on the original image, to check by eye whether they are usable.
+"""Save, per GLOBE clue, the full image with only that box and a crop of the box.
 
 Pilot code (may be thrown away). Reads a result JSON written by globe_smoke.py with --schema.
+One image per clue avoids overlapping boxes; the crop is what a journalist would see
+in the review step.
 """
 
 import argparse
@@ -18,13 +20,33 @@ TYPE_COLOURS = {
     "place_name": "cyan",
     "other": "yellow",
 }
+# Boxes are tight around text; a margin shows the journalist some context around it.
+CROP_MARGIN_FRACTION = 0.25
+CROP_MARGIN_MIN_PX = 40
+
+
+def load_font(size: int) -> ImageFont.ImageFont:
+    """Return Pillow's built-in font at the given size, if this Pillow version allows it."""
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:  # older Pillow versions have no size argument
+        return ImageFont.load_default()
+
+
+def crop_with_margin(img: Image.Image, box: list[int]) -> Image.Image:
+    """Return the box region plus a margin, clipped to the image edges."""
+    x1, y1, x2, y2 = box
+    mx = max(CROP_MARGIN_MIN_PX, round((x2 - x1) * CROP_MARGIN_FRACTION))
+    my = max(CROP_MARGIN_MIN_PX, round((y2 - y1) * CROP_MARGIN_FRACTION))
+    return img.crop((max(0, x1 - mx), max(0, y1 - my),
+                     min(img.width, x2 + mx), min(img.height, y2 + my)))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--result", type=Path, required=True)
     parser.add_argument("--image", type=Path, required=True)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out-dir", type=Path, required=True)
     args = parser.parse_args()
 
     record = json.loads(args.result.read_text(encoding="utf-8"))
@@ -36,20 +58,17 @@ def main() -> None:
     scale_x = info["width"] / info["model_input_width"]
     scale_y = info["height"] / info["model_input_height"]
 
-    img = Image.open(args.image).convert("RGB")
-    draw = ImageDraw.Draw(img)
-    try:
-        font = ImageFont.load_default(size=28)
-    except TypeError:  # older Pillow versions have no size argument
-        font = ImageFont.load_default()
+    original = Image.open(args.image).convert("RGB")
+    font = load_font(36)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
 
     clues = record["parsed"]["clues"]
-    print(f"{len(clues)} clues; model input {info['model_input_width']}x"
+    print(f"{args.result.name}: {len(clues)} clues; model input {info['model_input_width']}x"
           f"{info['model_input_height']}, original {info['width']}x{info['height']}")
-    for clue in clues:
-        box = clue["bbox_2d"]
-        label = f"{clue['object_id']}: {clue['type']} = {clue['value']}"
-        if box is None:
+    for n, clue in enumerate(clues, start=1):
+        box = clue.get("bbox_2d")
+        label = f"clue {n} | {clue['object_id']}: {clue['type']} = {clue['value']} | text: {clue['text']}"
+        if box is None:  # possible with schema v1, not with v2
             print(f"  {label}  (no box)")
             continue
         x1, y1, x2, y2 = box
@@ -60,13 +79,21 @@ def main() -> None:
         orig = [round(x1 * scale_x), round(y1 * scale_y), round(x2 * scale_x), round(y2 * scale_y)]
         print(f"  {label}  model box {box} -> original {orig}"
               f"{'' if inside else '  WARNING: outside model input'}")
-        colour = TYPE_COLOURS.get(clue["type"], "white")
-        draw.rectangle(orig, outline=colour, width=4)
-        draw.text((orig[0] + 4, max(0, orig[1] - 32)), label, fill=colour, font=font)
 
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    img.save(args.out)
-    print(f"Saved {args.out}")
+        colour = TYPE_COLOURS.get(clue["type"], "white")
+        img = original.copy()
+        draw = ImageDraw.Draw(img)
+        draw.rectangle(orig, outline=colour, width=5)
+        # Label in a dark banner at the top, so it never covers the image content.
+        draw.rectangle([0, 0, img.width, 50], fill="black")
+        draw.text((10, 6), label, fill=colour, font=font)
+
+        name = f"{args.result.stem}_clue{n}_{clue['object_id']}_{clue['type']}"
+        img.save(args.out_dir / f"{name}.png")
+        if inside:
+            crop_with_margin(original, orig).save(args.out_dir / f"{name}_crop.png")
+
+    print(f"Saved images to {args.out_dir}")
 
 
 if __name__ == "__main__":
