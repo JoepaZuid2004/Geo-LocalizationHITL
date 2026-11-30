@@ -35,6 +35,8 @@ MAX_PIXELS=1003520
 # and vLLM's anonymous usage statistics switched off.
 unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 VLLM_NO_USAGE_STATS=1 DO_NOT_TRACK=1
+# Batch jobs get a latin-1 locale; Python must print Greek, Cyrillic, etc., so force UTF-8.
+export PYTHONUTF8=1
 
 mkdir -p "$OUT_DIR"
 source "$VENV/bin/activate"
