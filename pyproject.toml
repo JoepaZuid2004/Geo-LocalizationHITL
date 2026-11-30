@@ -3,3 +3,13 @@ name = "geo-localizationhitl"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+# Lets tests import project packages (e.g. `from streams.globe import ...`) from the repo root.
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,0 +1,31 @@
+# Third-party notices
+
+This project's own code is MIT-licensed (see LICENSE). The models, data and software
+below keep their own licences. Add an entry whenever a new one is used.
+
+## Models
+
+| Name | Version | Licence | Source | Used for |
+|---|---|---|---|---|
+| GLOBE-Qwen2.5VL-7B (Li et al., 2025) | HF commit a8fa84641d7215d1626721b7d2c5a78c163a42cc | Apache-2.0 | https://huggingface.co/globe-project/GLOBE-Qwen2.5VL-7B | AI stream 2 (run on the HPC, weights not in the repo) |
+| Qwen2.5-VL-7B-Instruct (base model of GLOBE) | – | Apache-2.0 | https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct | via GLOBE |
+
+## Prompts
+
+| File | Licence | Source |
+|---|---|---|
+| prompts/globe_original_v1.txt | Apache-2.0 | GLOBE README, https://github.com/lingli1996/GLOBE (copied verbatim) |
+
+## Data
+
+| Name | Licence | Source | Used for |
+|---|---|---|---|
+| OSV-5M (Astruc et al., 2024), test split | CC BY-SA 4.0 | https://huggingface.co/datasets/osv5m/osv5m | pilot and benchmark images (not in the repo) |
+| GeoNames countryInfo.txt | CC BY 4.0, © GeoNames | https://download.geonames.org/export/dump/ | country names → ISO-2 (data/geonames/) |
+
+## Software
+
+| Name | Version | Licence | Used for |
+|---|---|---|---|
+| vLLM | 0.34.0 | Apache-2.0 | serving GLOBE on the HPC (separate environment, not a project dependency) |
+| pytest | 9.2.0 | MIT | tests (development only) |
