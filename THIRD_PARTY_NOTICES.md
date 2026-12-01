@@ -24,6 +24,9 @@ below keep their own licences. Add an entry whenever a new one is used.
 |---|---|---|---|
 | OSV-5M (Astruc et al., 2024), test split | CC BY-SA 4.0 | https://huggingface.co/datasets/osv5m/osv5m | pilot and benchmark images (not in the repo) |
 | GeoNames countryInfo.txt | CC BY 4.0, © GeoNames | https://download.geonames.org/export/dump/ | country names → ISO-2 (data/geonames/) |
+| GeoNames cities500 | CC BY 4.0, © GeoNames | https://download.geonames.org/export/dump/ | place-name clues, geocoding claims (data/geonames/, not in the repo) |
+| GeoINT lookup tables (marouane53), commit 7328e53 | countries.json: CC BY 4.0 + CC BY-SA 4.0; text_signals.json: MIT | https://github.com/marouane53/GeoINT | clue → countries (data/geoint/) |
+| Natural Earth 1:50m Admin 0 – Countries | public domain | https://www.naturalearthdata.com | country polygons (data/naturalearth/, not in the repo) |
 
 ## Software
 

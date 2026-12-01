@@ -92,6 +92,11 @@ data/**
 !data/**/
 !data/**/*.md
 !data/geonames/countryInfo.txt
+!data/geoint/countries.json
+!data/geoint/text_signals.json
+!data/geoint/driving_side.json
+!data/geoint/calling_codes.json
+!data/geoint/country_names.json
 outputs/
 
 # Map tiles
