@@ -6,7 +6,8 @@
 #   sbatch jobs/plonk.sbatch ~/globe_runs/images/osv5m_pilot50
 #
 #SBATCH --job-name=plonk
-#SBATCH --partition=itc-gpu,main-gpu
+# Only main-gpu: the A40 nodes are all there; itc-gpu has none (gave "BadConstraints").
+#SBATCH --partition=main-gpu
 #SBATCH --gres=gpu:1
 # Same GPU type as GLOBE: GPU type can change sampled values, so all runs use A40s.
 #SBATCH --constraint=a40

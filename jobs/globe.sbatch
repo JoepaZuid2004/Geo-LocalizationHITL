@@ -7,7 +7,8 @@
 #   sbatch jobs/globe.sbatch ~/globe_runs/images/osv5m_pilot50
 #
 #SBATCH --job-name=globe
-#SBATCH --partition=itc-gpu,main-gpu
+# Only main-gpu: the A40 nodes are all there; itc-gpu has none (gave "BadConstraints").
+#SBATCH --partition=main-gpu
 #SBATCH --gres=gpu:1
 # Always the same GPU type: an A40 and an L40 gave different answers for the same images
 # (floating-point differences flip near-ties), so all evaluation runs use A40s.
