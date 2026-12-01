@@ -19,10 +19,10 @@ GLOBE pilot result (30 Nov 2026, 50 OSV-5M images, one per country; pilot code t
 - Schema prompt with guided decoding: JSON 100% valid, but clues mostly unusable: many "null" placeholder clues, driving_side always LEFT, country_name/phone_code mostly invented. Boxes land on real objects but often on the wrong part.
 - Decision: GLOBE gives only reasoning + country/city; the journalist enters all clues. No clue extraction, crops or detector from GLOBE. Rationale: self-hosting (hard constraint) means a small model, so the human is a necessary part of the system, not an add-on; AI-suggested clues also invite automation bias.
 
-Running GLOBE: BF16 via vllm serve on the HPC (batch jobs, outputs cached). Settings: GLOBE's original prompt (prompts/globe_original_v1.txt), temperature 0, seed 0, prefix caching off (needed for identical repeated outputs), max_pixels ≈ 1 MP, max_tokens 2048. The client is model-agnostic (any local OpenAI-compatible endpoint); a 4-bit GGUF via llama.cpp is only a future option for an in-class demo, not part of the evaluation.
+Running GLOBE: BF16 via vllm serve on the HPC (batch jobs, outputs cached), always on A40 GPUs (an A40 and an L40 gave different answers for the same images; the GPU type is logged per result). Settings: GLOBE's original prompt (prompts/globe_original_v1.txt), temperature 0, seed 0, prefix caching off (needed for identical repeated outputs), max_pixels ≈ 1 MP, max_tokens 2048. The client is model-agnostic (any local OpenAI-compatible endpoint); a 4-bit GGUF via llama.cpp is only a future option for an in-class demo, not part of the evaluation.
 Core workflow
 Input: an image + a claimed location (+ optional claimed time). Free-text context (source, story) is stored but only shown to the journalist at the final assessment (linear sequential unmasking, Dror & Kukucka, 2021); no component computes with it. The AI streams only ever see the image.
-AI Stream 1 – PLONK (Dufour et al.): a probability density over the globe.
+AI Stream 1 – PLONK (Dufour et al.), checkpoint PLONK_YFCC: 10,000 sampled locations per image (cfg 2, fixed seed, A40), cached; the SDSS turns them into a density per H3 cell. YFCC rather than OSV_5M because the OSV_5M checkpoint's encoder (StreetCLIP) is CC BY-NC and it is in-domain on the OSV-5M benchmark (unfair against GLOBE, skews RQ4).
 AI Stream 2 – GLOBE (GLOBE-Qwen2.5VL-7B): reasoning text and a country/city prediction (GLOBE's original prompt, as trained). No structured clues.
 Human clues: the journalist reads GLOBE's reasoning (shown as unverified AI hints), inspects the image and enters clues from a fixed list. Only clues entered by the journalist go to the lookups.
 Geospatial evidence: the journalist's clues are matched against local lookup tables → constraint layers per country; place names → cities500 factor layer.
@@ -101,7 +101,6 @@ Per case: events.jsonl, append-only, one event per line, each with the hash of t
 Log model versions, prompt hashes, lookup-table hashes and the parameter set, so a case can be re-run with the same verdict.
 Case database: local SQLite, one row per case (id, claim lat/lon, status, tool verdict, final verdict, timestamps, path to JSONL). The map view reads it; the JSONL is the source of truth. Optional export to PROV-JSON.
 Open decisions (don't decide these on your own; propose options)
-PLONK checkpoint: OSV-5M vs YFCC.
 Claim area: how a claim (point or place name) becomes an area (e.g. point + 20 km, geocoded via cities500).
 Use of claimed time: only the switched year in driving_side, or just logged for the human.
 Interface details (keep simple, e.g. Streamlit + map; build last).
