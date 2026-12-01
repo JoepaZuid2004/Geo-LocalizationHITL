@@ -222,6 +222,9 @@ def run_one(image: Path, out_path: Path, args: argparse.Namespace,
                      "max_tokens": MAX_TOKENS, "repetition_penalty": REPETITION_PENALTY,
                      "max_pixels": args.max_pixels},
         "software": {"vllm": _package_version("vllm")},
+        # Different GPU types gave different answers for the same image and settings
+        # (A40 vs L40: country changed in 9 of 50 pilot images), so the GPU is provenance.
+        "hardware": {"gpu": args.gpu_name},
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "duration_s": round(duration_s, 2),
         "finish_reason": choice.get("finish_reason"),
@@ -246,6 +249,7 @@ def main() -> int:
     parser.add_argument("--model-name", required=True, help="name the server serves the model under")
     parser.add_argument("--model-dir", type=Path, required=True, help="model folder, to log its commit")
     parser.add_argument("--max-pixels", type=int, required=True, help="server setting, logged only")
+    parser.add_argument("--gpu-name", help="GPU the server runs on, logged only")
     parser.add_argument("--prompt", type=Path, default=DEFAULT_PROMPT)
     parser.add_argument("--country-info", type=Path, default=DEFAULT_COUNTRY_INFO)
     args = parser.parse_args()

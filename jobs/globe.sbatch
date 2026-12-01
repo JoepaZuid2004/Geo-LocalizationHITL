@@ -9,8 +9,9 @@
 #SBATCH --job-name=globe
 #SBATCH --partition=itc-gpu,main-gpu
 #SBATCH --gres=gpu:1
-# Turing-generation nodes: no native BF16 (ctit084, ctit085) or only 8 GB VRAM (ctit088).
-#SBATCH --exclude=ctit084,ctit085,ctit088
+# Always the same GPU type: an A40 and an L40 gave different answers for the same images
+# (floating-point differences flip near-ties), so all evaluation runs use A40s.
+#SBATCH --constraint=a40
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=48G
 # ~12 s per image: 4 h is ~1000 images. Larger folders: resubmit, the cache resumes.
@@ -44,6 +45,9 @@ source "$VENV/bin/activate"
 
 echo "Job $SLURM_JOB_ID on $(hostname), port $PORT, GPU index ${CUDA_VISIBLE_DEVICES:-?}"
 nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader
+# Name of the GPU SLURM gave us (the first index in CUDA_VISIBLE_DEVICES), for the result files.
+GPU_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader -i "${CUDA_VISIBLE_DEVICES%%,*}")"
+echo "GPU used: $GPU_NAME"
 echo "Images: $IMAGE_DIR"
 echo "Results: $OUT_DIR"
 
@@ -89,4 +93,5 @@ python -m streams.globe \
     --model-name "$SERVED_NAME" \
     --model-dir "$MODEL_DIR" \
     --max-pixels "$MAX_PIXELS" \
+    --gpu-name "$GPU_NAME" \
     --prompt "$PROMPT"
