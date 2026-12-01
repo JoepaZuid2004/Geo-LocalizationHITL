@@ -30,6 +30,7 @@ SDSS fusion: every source becomes an evidence layer on an H3 grid; layers are fu
 Verdict: a rule-based decision tree gives supported / contradicted / inconclusive with a reason code. No LLM orchestrator.
 Check requests: fixed templates, triggered by the rule that stopped the tree, tell the journalist what evidence is missing.
 Human evidence: the journalist adds external evidence from tools the system can't reach (Google Earth, Street View, …) via a form: type (location match / area ruled out / supporting region), geometry drawn on the map, source tool, strength (weak / moderate / strong), note. The tree re-runs.
+External tool links: the form and the check requests show links to tools journalists use (e.g. Google Street View / Earth, Bing Maps, Mapillary, OpenStreetMap, Copernicus Browser, SunCalc, PeakVisor), kept in a small data file, with per check request the tools that fit the missing evidence. Links open the tool without the claim or image in the URL; the journalist decides what to look up (a "copy claim coordinates" button is fine), so nothing is sent automatically. Images without text or clues rely on PLONK, GLOBE's reasoning and this human evidence; a climate/land-cover layer (Köppen-Geiger) is future work, named in the discussion.
 Final verdict: the loop ends when the journalist gives the final verdict. Tool verdict and human verdict are stored separately.
 Audit trail + case database: every step is logged (W3C PROV) and every case is stored.
 GLOBE output and clue schema
