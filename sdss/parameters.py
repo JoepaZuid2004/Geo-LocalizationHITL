@@ -8,9 +8,17 @@ Within one layer only the ratios between values matter: log-linear pooling resca
 fused surface at the end, so multiplying a whole layer by a constant changes nothing.
 """
 
-# Lowest value of any layer: one layer can make a cell at most 20x less likely,
+# Lowest value of a clue layer: one clue can make a cell at most 20x less likely,
 # never impossible (so one wrong clue cannot rule out the true location).
 MIN_VALUE = 0.05
+
+# Lowest value of the AI layers (PLONK; GLOBE's rest of the world). Much lower than for
+# clues, because it applies to ~40,000 cells at once: with 0.05 the cells where the AI
+# sees nothing held 80-90% of the fused probability and every region became the whole
+# world (pilot, 2 Dec 2026). Tune on validation so the truth falls inside the 90% region
+# for ~90% of the images (calibration).
+PLONK_MIN_VALUE = 0.001
+GLOBE_MIN_VALUE = 0.001
 
 # Clue layers: a country listed as "weak" for a clue (e.g. a minority script).
 WEAK_VALUE = 0.5

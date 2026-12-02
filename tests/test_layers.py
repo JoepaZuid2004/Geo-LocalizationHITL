@@ -44,14 +44,21 @@ def test_plonk_peak_cell_is_1_and_neighbours_get_the_neighbour_weight():
     layer = plonk_layer([52.3676] * 10, [4.9041] * 10, CELLS)
     assert layer.values[AMSTERDAM] == 1.0
     assert layer.values[neighbours(AMSTERDAM)[0]] == p.PLONK_NEIGHBOUR_WEIGHT
-    assert layer.values[PARIS] == p.MIN_VALUE
-    assert layer.details == {"n_samples": 10, "peak_cell": AMSTERDAM}
+    assert layer.values[PARIS] == p.PLONK_MIN_VALUE
+    assert layer.details == {"n_samples": 10, "peak_cell": AMSTERDAM,
+                             "minimum": p.PLONK_MIN_VALUE}
 
 
 def test_plonk_covers_every_cell_within_bounds():
     layer = plonk_layer([52.37, 48.86], [4.90, 2.35], CELLS)
     assert set(layer.values) == set(CELLS)
-    assert all(p.MIN_VALUE <= v <= 1.0 for v in layer.values.values())
+    assert all(p.PLONK_MIN_VALUE <= v <= 1.0 for v in layer.values.values())
+
+
+def test_plonk_minimum_can_be_overridden_for_tuning():
+    layer = plonk_layer([52.37], [4.90], CELLS, minimum=0.2)
+    assert layer.values[PARIS] == 0.2
+    assert layer.details["minimum"] == 0.2
 
 
 def test_plonk_more_samples_means_higher_value():
@@ -77,8 +84,8 @@ def test_globe_city_country_neighbour_and_rest():
     assert layer.values[AMSTERDAM] == 1.0
     assert layer.values[MAASTRICHT] == p.GLOBE_COUNTRY_VALUE
     assert layer.values[BERLIN] == p.GLOBE_NEIGHBOUR_VALUE
-    assert layer.values[PARIS] == p.MIN_VALUE
-    assert layer.values[SEA] == p.MIN_VALUE
+    assert layer.values[PARIS] == p.GLOBE_MIN_VALUE
+    assert layer.values[SEA] == p.GLOBE_MIN_VALUE
     assert layer.details["city_match"]["geonameid"] == 2759794
     assert layer.details["neighbours"] == ["BE", "DE"]
 
@@ -95,6 +102,18 @@ def test_globe_city_not_found_uses_country_only():
 
 def test_globe_without_city_uses_country_only():
     assert globe("NL", None).values[AMSTERDAM] == p.GLOBE_COUNTRY_VALUE
+
+
+def test_globe_minimum_can_be_overridden_for_tuning():
+    layer = globe_layer("NL", "Amsterdam", CELLS, TABLE, NEIGHBOURS, FakeGazetteer(), minimum=0.2)
+    assert layer.values[PARIS] == 0.2
+
+
+def test_ai_minimum_is_far_below_clue_minimum():
+    # With ~40,000 cells, an AI minimum near the clue minimum makes every region the
+    # whole world (pilot, 2 Dec 2026).
+    assert p.PLONK_MIN_VALUE < p.MIN_VALUE / 10
+    assert p.GLOBE_MIN_VALUE < p.MIN_VALUE / 10
 
 
 def test_globe_without_country_gives_no_layer():

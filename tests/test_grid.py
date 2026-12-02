@@ -9,8 +9,8 @@ import json
 import h3
 import pytest
 
-from sdss.grid import (RESOLUTION, all_cells, cell_centre, cell_of, distance_km,
-                       load_cell_countries)
+from sdss.grid import (RESOLUTION, all_cells, cell_centre, cell_of, cell_polygon,
+                       cells_outline, distance_km, load_cell_countries, neighbours)
 
 AMSTERDAM = (52.3676, 4.9041)  # (lat, lon) for readability in these tests only
 UTRECHT = (52.0907, 5.1214)
@@ -35,6 +35,31 @@ def test_cell_centre_is_lon_lat_and_near_the_point():
     lon, lat = cell_centre(cell_of(*AMSTERDAM))
     # A res-3 cell is ~110 km across, so its centre is at most ~70 km from any point in it.
     assert distance_km(lat, lon, *AMSTERDAM) < 100
+
+
+def test_a_cell_has_six_neighbours():
+    cell = cell_of(*AMSTERDAM)
+    assert len(neighbours(cell)) == 6
+    assert cell not in neighbours(cell)
+
+
+def test_cell_polygon_is_a_closed_lon_lat_ring():
+    ring = cell_polygon(cell_of(*AMSTERDAM))
+    assert len(ring) == 7  # 6 corners + the first one again
+    assert ring[0] == ring[-1]
+    lon, lat = ring[0]
+    assert 2 < lon < 8 and 50 < lat < 55  # (lon, lat), not (lat, lon)
+
+
+def test_cell_polygon_on_the_antimeridian_stays_in_one_piece():
+    lons = [lon for lon, _ in cell_polygon(cell_of(0.0, 179.99))]
+    assert max(lons) - min(lons) < 5
+
+
+def test_cells_outline():
+    cells = {cell_of(*AMSTERDAM), *neighbours(cell_of(*AMSTERDAM))}
+    assert cells_outline(cells)["type"] in ("Polygon", "MultiPolygon")
+    assert cells_outline(set()) is None
 
 
 def test_distance_amsterdam_utrecht():

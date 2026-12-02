@@ -28,6 +28,12 @@ below keep their own licences. Add an entry whenever a new one is used.
 | GeoINT lookup tables (marouane53), commit 7328e53 | countries.json: CC BY 4.0 + CC BY-SA 4.0; text_signals.json: MIT | https://github.com/marouane53/GeoINT | clue → countries (data/geoint/) |
 | Natural Earth 1:50m Admin 0 – Countries | public domain | https://www.naturalearthdata.com | country polygons (data/naturalearth/, not in the repo); derived table H3 cell → countries in data/h3/ (made by data/prepare_cell_countries.py) |
 
+## Online services (allowed: basemap tiles only)
+
+| Name | Licence | Used for |
+|---|---|---|
+| OpenStreetMap standard tiles | data ODbL, © OpenStreetMap contributors (attribution shown on the map) | basemap of the check maps; only tile requests for the viewed area leave the machine, nothing from the image |
+
 ## Software
 
 | Name | Version | Licence | Used for |
@@ -36,4 +42,5 @@ below keep their own licences. Add an entry whenever a new one is used.
 | diff-plonk (PLONK code) | 0.4 | MIT | running PLONK on the HPC (separate environment, not a project dependency) |
 | h3 (Uber H3, Python bindings) | 4.5.1 | Apache-2.0 | the SDSS grid (sdss/grid.py) |
 | pyshp | 3.1.11 | MIT | reading the Natural Earth shapefile (data/prepare_cell_countries.py) |
+| folium | 1.0.0 | MIT | HTML check maps (sdss/mapview.py); pulls in branca (MIT), jinja2 (BSD-3), requests (Apache-2.0), xyzservices (BSD-3) |
 | pytest | 9.2.0 | MIT | tests (development only) |

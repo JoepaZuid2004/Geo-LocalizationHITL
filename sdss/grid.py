@@ -37,6 +37,25 @@ def neighbours(cell: str) -> list[str]:
     return sorted(h3.grid_ring(cell, 1))
 
 
+def cell_polygon(cell: str) -> list[tuple[float, float]]:
+    """A cell's outline as a closed ring of (lon, lat), drawable on a web map.
+
+    A cell crossing the antimeridian has corners near +180 and -180; drawn as is, it
+    would stretch across the whole map. Shifting the negative longitudes by +360 keeps
+    it in one piece (web maps accept longitudes above 180).
+    """
+    ring = [(lon, lat) for lat, lon in h3.cell_to_boundary(cell)]
+    lons = [lon for lon, _ in ring]
+    if max(lons) - min(lons) > 180:
+        ring = [(lon + 360 if lon < 0 else lon, lat) for lon, lat in ring]
+    return ring + ring[:1]
+
+
+def cells_outline(cells: set[str]) -> dict | None:
+    """The outline of a set of cells as one GeoJSON geometry (e.g. a region on the map)."""
+    return h3.cells_to_geo(sorted(cells)) if cells else None
+
+
 def all_cells() -> list[str]:
     """Every cell on Earth at RESOLUTION, sorted so the order is always the same."""
     cells = []

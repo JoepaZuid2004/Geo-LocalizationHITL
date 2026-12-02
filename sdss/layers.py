@@ -1,4 +1,7 @@
-"""Evidence layers: every source becomes a value per H3 cell, between MIN_VALUE and 1.
+"""Evidence layers: every source becomes a value per H3 cell, between a minimum and 1.
+
+Clue layers use MIN_VALUE; the AI layers use the much lower PLONK_MIN_VALUE and
+GLOBE_MIN_VALUE (see sdss/parameters.py for why).
 
 A layer covers all cells of the grid. Values come from sdss/parameters.py. A source that
 says nothing (GLOBE gave no country, a clue without a lookup match) gives no layer at
@@ -27,8 +30,13 @@ class Layer:
     details: dict = field(default_factory=dict)
 
 
-def plonk_layer(lats: list[float], lons: list[float], cells: list[str]) -> Layer:
-    """Density of PLONK's sampled locations per cell, smoothed over neighbouring cells."""
+def plonk_layer(lats: list[float], lons: list[float], cells: list[str],
+                minimum: float | None = None) -> Layer:
+    """Density of PLONK's sampled locations per cell, smoothed over neighbouring cells.
+
+    minimum: lowest value; None = PLONK_MIN_VALUE. Other values are for tuning runs.
+    """
+    minimum = p.PLONK_MIN_VALUE if minimum is None else minimum
     if not lats or len(lats) != len(lons):
         raise ValueError("need the same, non-zero number of latitudes and longitudes")
     weights = dict.fromkeys(cells, 0.0)
@@ -38,16 +46,20 @@ def plonk_layer(lats: list[float], lons: list[float], cells: list[str]) -> Layer
         for neighbour in neighbours(cell):
             weights[neighbour] += p.PLONK_NEIGHBOUR_WEIGHT
     top = max(weights.values())
-    values = {cell: max(weight / top, p.MIN_VALUE) for cell, weight in weights.items()}
+    values = {cell: max(weight / top, minimum) for cell, weight in weights.items()}
     # max() returns the first of equal cells; cells are sorted, so this is deterministic.
     peak = max(weights, key=weights.get)
-    return Layer("plonk", values, {"n_samples": len(lats), "peak_cell": peak})
+    return Layer("plonk", values, {"n_samples": len(lats), "peak_cell": peak, "minimum": minimum})
 
 
 def globe_layer(country: str | None, city: str | None, cells: list[str],
                 cell_countries: CellCountries, country_neighbours: dict[str, frozenset[str]],
-                gazetteer: Gazetteer) -> Layer | None:
-    """GLOBE's prediction: its city's cell, its country, the bordering countries, the rest."""
+                gazetteer: Gazetteer, minimum: float | None = None) -> Layer | None:
+    """GLOBE's prediction: its city's cell, its country, the bordering countries, the rest.
+
+    minimum: value for the rest of the world; None = GLOBE_MIN_VALUE.
+    """
+    minimum = p.GLOBE_MIN_VALUE if minimum is None else minimum
     if country is None:
         return None  # GLOBE's answer could not be parsed: no evidence, not evidence against
     bordering = country_neighbours.get(country, frozenset())
@@ -64,14 +76,14 @@ def globe_layer(country: str | None, city: str | None, cells: list[str],
         elif isos & bordering:
             values[cell] = p.GLOBE_NEIGHBOUR_VALUE
         else:
-            values[cell] = p.MIN_VALUE
+            values[cell] = minimum
 
     city_match = None
     if place:
         city_match = {"geonameid": place.geonameid, "name": place.name,
                       "lat": place.lat, "lon": place.lon, "cell": city_cell}
     details = {"country": country, "city": city, "city_match": city_match,
-               "neighbours": sorted(bordering)}
+               "neighbours": sorted(bordering), "minimum": minimum}
     return Layer("globe", values, details)
 
 

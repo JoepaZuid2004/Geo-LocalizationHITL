@@ -3,6 +3,7 @@ name = "geo-localizationhitl"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
+    "folium>=1.0.0",
     "h3>=4.5.1",
     "pyshp>=3.1.11",
 ]
