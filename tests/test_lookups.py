@@ -3,7 +3,7 @@
 import pytest
 
 from lookups.clues import clue_to_countries, country_phone_codes
-from lookups.tables import load_tables
+from lookups.tables import load_neighbours, load_tables
 
 
 @pytest.fixture(scope="module")
@@ -133,3 +133,16 @@ def test_place_name_is_not_a_country_constraint(tables):
 def test_unknown_clue_type_raises(tables):
     with pytest.raises(ValueError, match="unknown clue type"):
         clue_to_countries("licence_plate", "ABC-123", tables)
+
+
+# Neighbouring countries (GeoNames countryInfo.txt)
+
+def test_neighbours_land_borders():
+    neighbours = load_neighbours()
+    assert neighbours["NL"] == {"DE", "BE"}
+    assert neighbours["GR"] == {"AL", "MK", "TR", "BG"}
+    assert neighbours["GB"] == {"IE"}
+
+
+def test_island_state_has_no_neighbours():
+    assert load_neighbours()["IS"] == frozenset()

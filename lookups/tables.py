@@ -7,6 +7,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO / "data" / "geoint"
+COUNTRY_INFO = REPO / "data" / "geonames" / "countryInfo.txt"
 COUNTRIES_FILE = "countries.json"
 TEXT_SIGNALS_FILE = "text_signals.json"
 
@@ -39,3 +40,15 @@ def load_tables(data_dir: Path = DATA_DIR) -> LookupTables:
     countries = _read_json(data_dir / COUNTRIES_FILE)
     scripts = _read_json(data_dir / TEXT_SIGNALS_FILE)["scripts"]
     return LookupTables(countries=countries, scripts=scripts, hashes=hashes)
+
+
+def load_neighbours(country_info: Path = COUNTRY_INFO) -> dict[str, frozenset[str]]:
+    """ISO-2 code -> ISO-2 codes of the countries sharing a land border (GeoNames)."""
+    neighbours = {}
+    for line in country_info.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        fields = line.split("\t")
+        # Column 17 is "neighbours", e.g. "DE,BE"; empty for islands.
+        neighbours[fields[0]] = frozenset(code for code in fields[17].split(",") if code)
+    return neighbours

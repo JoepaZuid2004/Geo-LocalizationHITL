@@ -32,6 +32,11 @@ def cell_centre(cell: str) -> tuple[float, float]:
     return lon, lat
 
 
+def neighbours(cell: str) -> list[str]:
+    """The cells bordering a cell: 6, or 5 for one of H3's 12 pentagons."""
+    return sorted(h3.grid_ring(cell, 1))
+
+
 def all_cells() -> list[str]:
     """Every cell on Earth at RESOLUTION, sorted so the order is always the same."""
     cells = []

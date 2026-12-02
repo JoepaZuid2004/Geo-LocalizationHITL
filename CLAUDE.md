@@ -64,7 +64,8 @@ SDSS
 Grid: H3 (local library, no API), one resolution for the whole world: res 3 (~41,000 cells, ~110 km across; res 4 tested on validation). A cell can belong to several countries (border cells); every country gets at least the cell it lies in. City-scale checks (20 km: GLOBE city, place names, R9) are exact distances in km, not finer cells. (Decided 2 Dec 2026: mixed resolutions make fusion and the 50/90% regions unfair between cell sizes.)
 PLONK layer: samples counted per cell, smoothed over neighbouring cells, then divided by the maximum.
 Layer values: factors divided by their maximum (best cell = 1); every layer has a minimum value of 0.05 (a layer can make a cell at most 20× less likely, never impossible). Constraints: 1 = compatible, 0.05 = incompatible; weak_countries = 0.5. A clue without a lookup match is left out (neutral), never scored 0.
-GLOBE layer: within ~20 km of predicted city = 1, rest of predicted country = 0.5, rest of world = 0.05.
+GLOBE layer: the cell with the predicted city (cities500, searched within the predicted country) = 1, rest of predicted country = 0.5, countries bordering it (GeoNames neighbours; the pilot's errors were mostly neighbouring countries) = 0.4, rest of world = 0.05. City not found → country part only. The exact 20 km city check is done in R9 as a distance.
+All parameters live in sdss/parameters.py (its hash is logged with every verdict). Within a layer only ratios matter.
 External evidence: inside the drawn area = 1; outside = 0.5 / 0.2 / 0.05 for weak / moderate / strong.
 Weights: every independent source = 1 (PLONK, GLOBE, each clue object, each external evidence item); clues from the same object share weight (1 / number of clues).
 Fusion: log-linear pooling, S(c) = Σ wᵢ · log Lᵢ(c), p(c) = exp S(c) / Σ exp S (Genest & Zidek, 1986).
@@ -90,6 +91,8 @@ Flat surface (R5)	normalised entropy > 0.9
 Minimum value	0.05
 Weak countries	0.5
 GLOBE rest of country	0.5
+GLOBE neighbouring countries	0.4
+PLONK neighbour-cell weight	0.5
 Hard constraints
 Sensitive content stays local: image, clues, claim, context, all AI inference and the audit trail run on the user's machine or a controlled self-hosted environment (newsroom GPU, university HPC, EU cloud). No AI APIs, no reverse image search; nothing derived from the image leaves.
 GLOBE's README uses the openai client: that client must only ever point at the local vLLM / llama.cpp endpoint, never at an external API.
