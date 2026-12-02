@@ -21,7 +21,7 @@ set -euo pipefail
 IMAGE_DIR="$1"
 REPO="$SLURM_SUBMIT_DIR"
 VENV="$HOME/envs/plonk-env"
-N_SAMPLES=10000
+N_SAMPLES=1000
 
 # A new model version or sample count gets its own cache folder. refs/main in the
 # Hugging Face cache holds the commit of the downloaded PLONK weights.

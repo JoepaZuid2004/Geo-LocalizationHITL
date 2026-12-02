@@ -12,7 +12,9 @@ When you introduce a concept, library or pattern I may not know, explain it in 1
 Comments explain why, not what.
 Challenge my design: if you see a better approach or a problem, say so before implementing.
 Don't commit or push unless asked.
-Current phase: build the GLOBE stream (streams/globe.py), then PLONK
+Current phase: benchmark builder (eval/) and SDSS (sdss/)
+
+Streams frozen (2 Dec 2026, git tag streams-frozen): GLOBE and PLONK verified on the 50 pilot images. On the same GPU (A40) GLOBE's outputs were byte-identical to the pilot run (50/50), independent of the client code; on an L40 the country differed for 9/50 images. PLONK ran offline on an A40 (10,000 samples: ~53 s per image; now 1,000). Changes to streams/ after the freeze must be justified and logged.
 
 GLOBE pilot result (30 Nov 2026, 50 OSV-5M images, one per country; pilot code tagged globe-pilot):
 - Country correct: 36% (original prompt) vs 34% (JSON schema prompt); errors are mostly neighbouring countries.
@@ -22,7 +24,7 @@ GLOBE pilot result (30 Nov 2026, 50 OSV-5M images, one per country; pilot code t
 Running GLOBE: BF16 via vllm serve on the HPC (batch jobs, outputs cached), always on A40 GPUs (an A40 and an L40 gave different answers for the same images; the GPU type is logged per result). Settings: GLOBE's original prompt (prompts/globe_original_v1.txt), temperature 0, seed 0, prefix caching off (needed for identical repeated outputs), max_pixels ≈ 1 MP, max_tokens 2048. The client is model-agnostic (any local OpenAI-compatible endpoint); a 4-bit GGUF via llama.cpp is only a future option for an in-class demo, not part of the evaluation.
 Core workflow
 Input: an image + a claimed location (+ optional claimed time). Free-text context (source, story) is stored but only shown to the journalist at the final assessment (linear sequential unmasking, Dror & Kukucka, 2021); no component computes with it. The AI streams only ever see the image.
-AI Stream 1 – PLONK (Dufour et al.), checkpoint PLONK_YFCC: 10,000 sampled locations per image (cfg 2, fixed seed, A40), cached; the SDSS turns them into a density per H3 cell. YFCC rather than OSV_5M because the OSV_5M checkpoint's encoder (StreetCLIP) is CC BY-NC and it is in-domain on the OSV-5M benchmark (unfair against GLOBE, skews RQ4).
+AI Stream 1 – PLONK (Dufour et al.), checkpoint PLONK_YFCC: 1,000 sampled locations per image (cfg 2, fixed seed, A40; 10,000 took ~53 s per image, 1,000 ~5 s), cached; the SDSS turns them into a density per H3 cell. YFCC rather than OSV_5M because the OSV_5M checkpoint's encoder (StreetCLIP) is CC BY-NC and it is in-domain on the OSV-5M benchmark (unfair against GLOBE, skews RQ4).
 AI Stream 2 – GLOBE (GLOBE-Qwen2.5VL-7B): reasoning text and a country/city prediction (GLOBE's original prompt, as trained). No structured clues.
 Human clues: the journalist reads GLOBE's reasoning (shown as unverified AI hints), inspects the image and enters clues from a fixed list. Only clues entered by the journalist go to the lookups.
 Geospatial evidence: the journalist's clues are matched against local lookup tables → constraint layers per country; place names → cities500 factor layer.

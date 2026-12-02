@@ -25,7 +25,9 @@ from pathlib import Path
 from streams.globe import IMAGE_SUFFIXES, _package_version, sha256_file
 
 MODEL_ID = "nicolas-dufour/PLONK_YFCC"
-DEFAULT_N_SAMPLES = 10_000
+# 10,000 took ~53 s per image on an A40 (time grows with the number of samples);
+# 1,000 (~5 s) is enough for the 50% / 90% regions the SDSS needs.
+DEFAULT_N_SAMPLES = 1_000
 # Classifier-free guidance 2: the value the PLONK paper uses for location prediction.
 CFG = 2.0
 SEED = 0
