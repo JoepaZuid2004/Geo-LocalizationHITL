@@ -97,6 +97,9 @@ data/**
 !data/geoint/driving_side.json
 !data/geoint/calling_codes.json
 !data/geoint/country_names.json
+# Preparation scripts and the tables they make (small, derived from public-domain data).
+!data/*.py
+!data/h3/cell_countries_res3.json
 outputs/
 
 # Map tiles

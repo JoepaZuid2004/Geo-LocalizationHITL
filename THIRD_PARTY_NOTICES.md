@@ -26,7 +26,7 @@ below keep their own licences. Add an entry whenever a new one is used.
 | GeoNames countryInfo.txt | CC BY 4.0, © GeoNames | https://download.geonames.org/export/dump/ | country names → ISO-2 (data/geonames/) |
 | GeoNames cities500 | CC BY 4.0, © GeoNames | https://download.geonames.org/export/dump/ | place-name clues, geocoding claims (data/geonames/, not in the repo) |
 | GeoINT lookup tables (marouane53), commit 7328e53 | countries.json: CC BY 4.0 + CC BY-SA 4.0; text_signals.json: MIT | https://github.com/marouane53/GeoINT | clue → countries (data/geoint/) |
-| Natural Earth 1:50m Admin 0 – Countries | public domain | https://www.naturalearthdata.com | country polygons (data/naturalearth/, not in the repo) |
+| Natural Earth 1:50m Admin 0 – Countries | public domain | https://www.naturalearthdata.com | country polygons (data/naturalearth/, not in the repo); derived table H3 cell → countries in data/h3/ (made by data/prepare_cell_countries.py) |
 
 ## Software
 
@@ -34,4 +34,6 @@ below keep their own licences. Add an entry whenever a new one is used.
 |---|---|---|---|
 | vLLM | 0.34.0 | Apache-2.0 | serving GLOBE on the HPC (separate environment, not a project dependency) |
 | diff-plonk (PLONK code) | 0.4 | MIT | running PLONK on the HPC (separate environment, not a project dependency) |
+| h3 (Uber H3, Python bindings) | 4.5.1 | Apache-2.0 | the SDSS grid (sdss/grid.py) |
+| pyshp | 3.1.11 | MIT | reading the Natural Earth shapefile (data/prepare_cell_countries.py) |
 | pytest | 9.2.0 | MIT | tests (development only) |

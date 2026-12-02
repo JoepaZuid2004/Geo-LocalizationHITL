@@ -61,7 +61,8 @@ Natural Earth 1:50m admin 0	country polygons (join on ISO_A2_EH, not ISO_A2)	–
 Lookups work at country scale only. City-scale evidence comes from GLOBE's city, PLONK, a cities500 match or human evidence.
 Out of scope (journalist does these via external evidence; future work): EXIF, sun position, brands, land cover, OSM queries, DEM, licence plates, satellite comparison.
 SDSS
-Grid: H3 (local library, no API). Coarse globally, fine (res 6–7) around the claim.
+Grid: H3 (local library, no API), one resolution for the whole world: res 3 (~41,000 cells, ~110 km across; res 4 tested on validation). A cell can belong to several countries (border cells); every country gets at least the cell it lies in. City-scale checks (20 km: GLOBE city, place names, R9) are exact distances in km, not finer cells. (Decided 2 Dec 2026: mixed resolutions make fusion and the 50/90% regions unfair between cell sizes.)
+PLONK layer: samples counted per cell, smoothed over neighbouring cells, then divided by the maximum.
 Layer values: factors divided by their maximum (best cell = 1); every layer has a minimum value of 0.05 (a layer can make a cell at most 20× less likely, never impossible). Constraints: 1 = compatible, 0.05 = incompatible; weak_countries = 0.5. A clue without a lookup match is left out (neutral), never scored 0.
 GLOBE layer: within ~20 km of predicted city = 1, rest of predicted country = 0.5, rest of world = 0.05.
 External evidence: inside the drawn area = 1; outside = 0.5 / 0.2 / 0.05 for weak / moderate / strong.
@@ -110,7 +111,7 @@ Interface details (keep simple, e.g. Streamlit + map; build last).
 Evaluation (Objective 3)
 RQ3: how accurately does the PoC verify claimed image locations, and how does human input affect this compared to a fully automated baseline?
 RQ4: to what extent does disagreement between independent streams indicate unreliable verdicts? (analyse with R7 switched off)
-Benchmark: OSV-5M images with the true place as claim, plus false claims at 25 / 200 / 750 / 2,500 km (GeoNames populated places). Validation/test split. The 50 GLOBE pilot images are validation data and must be excluded from the test set. OSV-5M's drive_side column is unreliable (GB and UY both 0); use driving_side.json instead.
+Benchmark: OSV-5M images with the true place as claim, plus false claims at 25 / 200 / 750 / 2,500 km (GeoNames populated places). Validation/test split. Images: random from the OSV-5M test split, at most 30 per country (selected first, so the streams can run; claims are generated later, but the claim design is written down and dated before any tuning on validation). The 50 GLOBE pilot images are validation data and must be excluded from the test set. OSV-5M's drive_side column is unreliable (GB and UY both 0); use driving_side.json instead.
 Variants: A automated (PLONK + GLOBE, no clues); B simulated journalist enters clues from the ground truth, with error rates; C = B + simulated external evidence after check requests.
 Limitation to report: OSV-5M images are low-resolution dashcam photos with little text, unlike most images journalists verify.
 Metrics per distance level: false support rate (headline), false contradiction rate, inconclusive rate; time and peak VRAM per image.

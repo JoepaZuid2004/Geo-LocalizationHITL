@@ -1,0 +1,74 @@
+"""The SDSS grid: H3 cells at one resolution for the whole world.
+
+One resolution everywhere, so every cell has about the same area and cells can be
+compared fairly (PLONK counts, the 50% / 90% regions). Checks at city scale (20 km)
+use exact distances in km instead of finer cells.
+
+Note: the h3 library takes and returns (lat, lon), unlike GeoJSON's (lon, lat). This
+module hides that: its functions take lat and lon as separate, named arguments.
+"""
+
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import h3
+
+REPO = Path(__file__).resolve().parent.parent
+# Res 3: ~41,000 cells of ~12,400 km² (~110 km across). Res 4 is tested on validation.
+RESOLUTION = 3
+CELL_COUNTRIES_FILE = REPO / "data" / "h3" / f"cell_countries_res{RESOLUTION}.json"
+
+
+def cell_of(lat: float, lon: float) -> str:
+    """The cell that contains a point."""
+    return h3.latlng_to_cell(lat, lon, RESOLUTION)
+
+
+def cell_centre(cell: str) -> tuple[float, float]:
+    """The centre of a cell as (lon, lat), the GeoJSON order used in this project."""
+    lat, lon = h3.cell_to_latlng(cell)
+    return lon, lat
+
+
+def all_cells() -> list[str]:
+    """Every cell on Earth at RESOLUTION, sorted so the order is always the same."""
+    cells = []
+    # H3 starts from 122 base cells (res 0); every finer cell descends from one of them.
+    for base in h3.get_res0_cells():
+        cells.extend(h3.cell_to_children(base, RESOLUTION))
+    return sorted(cells)
+
+
+def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance in km between two points (haversine formula)."""
+    return h3.great_circle_distance((lat1, lon1), (lat2, lon2), unit="km")
+
+
+@dataclass(frozen=True)
+class CellCountries:
+    """Which countries every land cell overlaps.
+
+    cells:  cell -> ISO-2 codes; a border cell has several. Sea cells are absent:
+            use countries_of(), which gives an empty set for them.
+    sha256: hash of the table file, logged so a case can be re-run with the same table.
+    """
+
+    cells: dict[str, frozenset[str]]
+    sha256: str
+
+    def countries_of(self, cell: str) -> frozenset[str]:
+        return self.cells.get(cell, frozenset())
+
+
+def load_cell_countries(path: Path = CELL_COUNTRIES_FILE) -> CellCountries:
+    """Load the table made by data/prepare_cell_countries.py."""
+    raw = path.read_bytes()
+    data = json.loads(raw)
+    if data["_meta"]["resolution"] != RESOLUTION:
+        # A table for another resolution would silently put countries in the wrong cells.
+        raise ValueError(f"{path.name} is for resolution {data['_meta']['resolution']}, "
+                         f"the grid uses {RESOLUTION}")
+    cells = {cell: frozenset(isos) for cell, isos in data["cells"].items()}
+    return CellCountries(cells=cells, sha256=hashlib.sha256(raw).hexdigest())
