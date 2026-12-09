@@ -9,7 +9,7 @@ below keep their own licences. Add an entry whenever a new one is used.
 |---|---|---|---|---|
 | GLOBE-Qwen2.5VL-7B (Li et al., 2025) | HF commit a8fa84641d7215d1626721b7d2c5a78c163a42cc | Apache-2.0 | https://huggingface.co/globe-project/GLOBE-Qwen2.5VL-7B | AI stream 2 (run on the HPC, weights not in the repo) |
 | Qwen2.5-VL-7B-Instruct (base model of GLOBE) | – | Apache-2.0 | https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct | via GLOBE |
-| PLONK_YFCC (Dufour et al., 2025) | HF commit 4f358d09938a89ed239a847777729e95c5d187bc | MIT | https://huggingface.co/nicolas-dufour/PLONK_YFCC | AI stream 1 (run on the HPC, weights not in the repo) |
+| PLONK_YFCC (Dufour et al., 2024) | HF commit 4f358d09938a89ed239a847777729e95c5d187bc | MIT | https://huggingface.co/nicolas-dufour/PLONK_YFCC | AI stream 1 (run on the HPC, weights not in the repo) |
 | DINOv2 ViT-L/14 with registers (image encoder of PLONK_YFCC) | torch.hub facebookresearch/dinov2 | Apache-2.0 | https://github.com/facebookresearch/dinov2 | via PLONK |
 
 ## Prompts
