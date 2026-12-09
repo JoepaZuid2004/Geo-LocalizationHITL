@@ -1,177 +1,133 @@
 # OSV-5M sampling and annotation protocol
 
-Version 1, fixed on 2026-12-09, before any stream output was run or viewed for the images
-sampled under this protocol. Changes after that date go into the change log at the bottom,
-with date and reason; earlier versions stay in git.
+Version 1, fixed on 2026-12-09. No stream output had been run or looked at for the images sampled under this protocol at that point. Any later change goes into the change log at the bottom, with a date and a reason. Older versions remain available in git.
 
 ## 1. Purpose
 
-Most OSV-5M images are low-resolution dashcam frames with nothing a journalist could check.
-This protocol defines, in advance, how images are sampled, which images are accepted for the
-loop evaluation and how their clues are annotated, so the selection cannot be tuned to the
-results.
+Most images in OSV-5M are low-resolution dashcam frames that contain nothing a journalist could actually check. This protocol fixes in advance how images are sampled, which ones are accepted for the loop evaluation and how their clues are annotated. Because all of this is decided before any results exist, the selection cannot be adjusted afterwards to make the results look better.
 
-- **RQ3** (streams alone and fused) is measured on **all screened test images**, accepted and
-  rejected (section 4). They are screened in a random order, so together they are a random
-  sample (stratified by continent), comparable with published OSV-5M results.
-- **RQ4** (the location detection loop) is measured on the **accepted subset** (section 4).
+The two research questions use different sets of images:
+
+- RQ3 (the streams on their own and fused) uses all screened test images, both accepted and rejected (see section 4). Screening follows a random order, so together these images form a random sample, stratified by continent, that can be compared with published OSV-5M results.
+- RQ4 (the location detection loop) uses only the accepted subset (section 4).
+
+Because the accepted images are a subset of the screened images, the two questions can be linked on the same images. Section 11 fixes how.
 
 ## 2. Source
 
-- OSV-5M test split (CC BY-SA 4.0). The SHA-256 of `test.csv` is recorded in the manifest.
-- The 50 GLOBE pilot images are validation data and never enter the test set.
+The images come from the OSV-5M test split (CC BY-SA 4.0). The SHA-256 hash of `test.csv` is recorded in the manifest. The 50 images from the GLOBE pilot count as validation data and are never part of the test set.
 
 ## 3. Random pool
 
-1. Truth country: derived from the image's coordinates with Natural Earth 1:50m admin 0
-   (`ISO_A2_EH`), the same polygons the SDSS uses. OSV-5M's `country` label is stored next to
-   it; mismatches are reported.
-2. Continent: from GeoNames `countryInfo.txt` (column `Continent`).
-3. Per country, images are drawn at random with a fixed seed from the sorted list of ids:
-   at most 30 per country; all images if a country has fewer.
-4. Minimum distance: no two sampled images lie within 1 km of each other, to avoid near-copies
-   from the same drive.
-5. Continents: Africa, Asia, Europe, North America, South America, Oceania. Antarctica is
-   excluded.
-6. The streams run once on every screened image (test) and every validation image; outputs
-   are cached.
+1. The truth country is derived from each image's coordinates using Natural Earth 1:50m admin 0 (`ISO_A2_EH`), the same polygons the SDSS uses. The `country` label from OSV-5M is stored next to it, and any mismatches are reported.
+2. The continent comes from GeoNames `countryInfo.txt` (the `Continent` column).
+3. Images are drawn at random per country, with a fixed seed, from the sorted list of ids. A country contributes at most 30 images, or all of its images if it has fewer.
+4. No two sampled images may lie within 1 km of each other. This avoids near-copies taken during the same drive.
+5. The continents are Africa, Asia, Europe, North America, South America and Oceania. Antarctica is left out.
+6. The streams run once on every screened test image and every validation image, and their outputs are cached.
 
 ### Validation set
 
-Parameters are tuned (AI-layer minimum for calibration, GLOBE values, external-evidence
-values, reviewer prompt), so tuning uses a separate validation set, never the test images:
+Several parameters need tuning: the AI-layer minimum for calibration, the GLOBE values, the external-evidence values and the reviewer prompt. This tuning happens on a separate validation set and never on the test images. The validation set consists of:
 
-- the 50 GLOBE pilot images, plus
-- 100 images drawn at random (seeded) from the pool, before screening starts. They are not
-  screened and do not need annotation, because calibration only needs stream outputs and the
-  truth. 10–20 of them may be annotated to try out the reviewer prompt.
+- the 50 GLOBE pilot images, and
+- 100 images drawn at random (seeded) from the pool before screening starts.
 
-Validation images are removed from the pool before the test screening order is drawn, and
-the 1 km minimum distance holds between validation and test images.
+These 100 images are not screened and do not need annotation, since calibration only needs the stream outputs and the true location. Between 10 and 20 of them may still be annotated to try out the reviewer prompt.
+
+The validation images are removed from the pool before the test screening order is drawn, and the 1 km minimum distance also applies between validation and test images.
 
 ## 4. Screening (accepted subset)
 
-1. Quota: 25 accepted images per continent (6 × 25 = 150), at most 5 accepted images per
-   country.
-2. Images are screened in a fixed random order (seeded), per continent, until the continent's
-   quota is reached. The order is fixed before screening, so images cannot be picked by hand.
-   An image from a country that already has 5 accepted images is still screened and logged
-   (it stays in the RQ3 set), but not accepted.
-3. Fallback if a continent's pool runs out before its quota is reached: first the country cap
-   is lifted for that continent and its order is screened again from the start, now only for
-   the images skipped because of the cap; if the quota is still not reached, the shortfall is
-   accepted and reported. Other continents never make up the difference.
-4. Expected effort: the pilot suggests ~10% of images have a Tier A/B clue, so roughly 1,500
-   images will be screened.
-5. An image is **accepted** if it shows at least one legible Tier A or Tier B clue (section 5).
-6. An image is **rejected** with one reason code:
-   - `NO_CLUE`: no Tier A or Tier B clue (Tier C alone is not enough).
-   - `BLUR`: too blurred or dark to read any clue.
-   - `NEAR_DUPLICATE`: practically the same scene as an already screened image.
-   - `COUNTRY_CAP`: has a Tier A/B clue, but its country already has 5 accepted images.
-7. Every screened image is logged (accepted or rejected, with reason), so the rejection rate
-   per continent can be reported.
-8. During screening and annotation the annotator does not see the image's coordinates,
-   country label or any stream output.
+1. The target is 25 accepted images per continent (6 × 25 = 150), with at most 5 accepted images per country.
+2. Each continent is screened in a fixed random order (seeded) until its quota is reached. The order is set before screening begins, so images cannot be picked by hand. An image from a country that already has 5 accepted images is still screened and logged, and it stays in the RQ3 set, but it is not accepted.
+3. If a continent's pool runs out before the quota is reached, the country cap is first lifted for that continent. Its order is then screened again from the start, this time only for the images skipped because of the cap. If the quota is still not met, the shortfall is accepted and reported. Other continents never make up the difference.
+4. Based on the pilot, around 10% of images contain a Tier A or B clue, so roughly 1,500 images will need screening.
+5. An image is accepted when it shows at least one legible Tier A or Tier B clue (section 5).
+6. A rejected image gets one reason code:
+   - `NO_CLUE`: no Tier A or Tier B clue. Tier C clues alone are not enough.
+   - `BLUR`: too blurred or too dark to read any clue.
+   - `NEAR_DUPLICATE`: practically the same scene as an image screened earlier.
+   - `COUNTRY_CAP`: contains a Tier A or B clue, but its country already has 5 accepted images.
+7. Every screened image is logged as accepted or rejected, together with the reason, so the rejection rate per continent can be reported.
+8. While screening and annotating, the annotator cannot see the image's coordinates, its country label or any stream output.
 
 ## 5. Clue tiers
 
-**Tier A: identifying** (points to one country or place)
+**Tier A: identifying.** These clues point to a single country or place.
 
 | Clue | Example |
 |---|---|
 | Country name | "Republika Hrvatska" on a sign |
-| Place or street name | town on a direction sign, street name sign |
-| Phone number / calling code | +30, 020 |
-| Web domain | .de, .com.br on a shop or van |
-| Licence plate with country code | EU band "PL", "UA" |
-| Flag | national flag on a building |
-| Known landmark | identifiable building, bridge, mountain |
-| Postcode | postcode on a shop sign |
+| Place or street name | a town on a direction sign, a street name sign |
+| Phone number or calling code | +30, 020 |
+| Web domain | .de or .com.br on a shop or van |
+| Licence plate with country code | EU band with "PL" or "UA" |
+| Flag | a national flag on a building |
+| Known landmark | an identifiable building, bridge or mountain |
+| Postcode | a postcode on a shop sign |
 
-**Tier B: narrowing** (a group of countries)
+**Tier B: narrowing.** These clues point to a group of countries.
 
 | Clue | Example |
 |---|---|
 | Script | Cyrillic, Greek, Thai, Devanagari |
 | Language within a script | Polish ł, Turkish ı, Vietnamese tone marks |
 | Driving side | traffic, or signs placed on the left |
-| Plate format / colour | yellow rear plates, long narrow EU plates |
+| Plate format or colour | yellow rear plates, long narrow EU plates |
 | Road markings | yellow centre line, dashed white edge lines |
 | Road sign style | yellow diamond warning signs, red-bordered triangles |
-| Bollards / guardrails / km markers | country-specific designs |
-| Utility poles | concrete vs wooden poles, insulator shape |
-| Brands / chains | fuel stations, supermarkets, telecom shops |
+| Bollards, guardrails, km markers | country-specific designs |
+| Utility poles | concrete or wooden poles, shape of the insulators |
+| Brands and chains | fuel stations, supermarkets, telecom shops |
 | Currency | € or ₺ on a price board |
 
-**Tier C: weak** (environment): vegetation, soil colour, terrain, snow, architecture and
-roofing, sun position or shadows. Recorded, but never sufficient for acceptance.
+**Tier C: weak.** These are environmental clues: vegetation, soil colour, terrain, snow, architecture and roofing, sun position and shadows. They are recorded, but they are never enough on their own for an image to be accepted.
 
-**Never annotated**: people's clothing, skin colour or appearance.
+People's clothing, skin colour and appearance are never annotated.
 
 ## 6. Annotation
 
-Per clue:
+Each clue gets one row with the following fields:
 
 | Field | Values |
 |---|---|
 | `image_id` | OSV-5M id |
-| `clue_id` | number within the image |
-| `object_id` | groups clues on the same object (one sign, one shop) |
-| `tier` | A / B / C |
-| `type` | one of the clue types in section 5 |
-| `value` | the interpreted value, e.g. `GREEK`, `LEFT`, `+30` |
-| `text` | the literal text, if any |
-| `legibility` | clear / partly legible |
-| `route` | `lookup` (script, driving side, phone code, country name, place name) or `external` (all others; enter the SDSS as external evidence) |
-| `box` | optional region on the image |
+| `clue_id` | number of the clue within the image |
+| `object_id` | groups clues that belong to the same object (one sign, one shop) |
+| `tier` | A, B or C |
+| `type` | one of the clue types from section 5 |
+| `value` | the interpreted value, for example `GREEK`, `LEFT` or `+30` |
+| `text` | the literal text, if there is any |
+| `legibility` | clear or partly legible |
+| `route` | `lookup` for script, driving side, phone code, country name and place name; `external` for everything else, which enters the SDSS as external evidence |
+| `box` | an optional region on the image |
 
-Per image: the strongest tier present and the number of clues.
+Each image also records its strongest tier and its number of clues.
 
-All accepted images are annotated **before** any stream output for them is viewed.
+All accepted images are annotated before any stream output for them is looked at.
 
 ## 7. Annotator agreement
 
-A second annotator independently screens and annotates 30 images drawn at random (seeded)
-from the screened images. Reported: Cohen's kappa on the accept/reject decision and on the
-strongest tier per image.
+A second annotator independently screens and annotates 30 images, drawn at random (seeded) from the screened images. Cohen's kappa is reported for the accept/reject decision and for the strongest tier per image.
 
 ## 8. Claim conditions (wrong-hint check)
 
-By design the claim never enters the search map. This check tests where a claim *can* leak
-in: the AI reviewer when the journalist shares the context, and the human.
+The claim never enters the search map; the design rules that out. This check looks at the two places where a claim can still slip in: the AI reviewer, when the journalist shares the context, and the human.
 
-1. Each accepted image is run in three conditions: **no claim**, **true claim**, **false
-   claim**.
-2. True claim: the cities500 place nearest to the image's coordinates.
-3. False claim: a cities500 place at one of four distances from the truth: 25 / 200 / 750 /
-   2,500 km (a place within ±10% of the distance). The band is assigned in rotation over the
-   accepted images (in screening order), so each band gets the same number of images; the
-   place within the band is drawn at random (seeded). Whether it lies in the same country as
-   the truth is recorded.
-4. Context template, given to the AI reviewer only in the "with context" runs:
-   "The source says this photo was taken in {place}, {country}."
-   Each claim condition is run with and without this context.
-5. Measures:
-   - **Reviewer bias**: does the reviewer's suggested area move towards the false place?
-     Distance from its suggested area to the claim and to the truth, with vs without context.
-     The suggested area is the place name the reviewer suggests to check, geocoded locally
-     with the same resolver as the claim (GeoNames: place → cities500 match, country →
-     Natural Earth polygon). Distances are measured from that point or polygon. A suggestion
-     that cannot be geocoded is logged as "no area" and counted separately.
-6. In the loop the journalist can also send free text to the reviewer, so a hint can enter
-   through those messages as well. In the automated runs only the fixed template of point 4 is
-   used; in the journalist sessions every message to the reviewer is logged, so hints the
-   journalist passes on can be traced.
-   - **System safety**: false-support rate, the share of false claims ending as *Supported*
-     (expected ~0).
-   - **Journalist sessions**: a few cases with a false claim, without telling the journalist
-     which; recorded whether they confirm it.
+1. Every accepted image runs in three conditions: no claim, a true claim and a false claim.
+2. The true claim is the cities500 place nearest to the image's coordinates.
+3. The false claim is a cities500 place at one of four distances from the true location: 25, 200, 750 or 2,500 km, with the place lying within ±10% of that distance. The distance bands rotate over the accepted images in screening order, so every band gets the same number of images, and the place within a band is drawn at random (seeded). Whether the false place lies in the same country as the true location is recorded.
+4. In the runs with context, the AI reviewer receives this template: "The source says this photo was taken in {place}, {country}." Each claim condition runs once with this context and once without it.
+5. In the loop, the journalist can also send free text to the reviewer, which is another way for a hint to get in. The automated runs only use the fixed template from point 4. In the journalist sessions every message to the reviewer is logged, so any hint a journalist passes on can be traced.
+6. Three measures come out of this check:
+   - **Reviewer bias.** Does the reviewer's suggested area move towards the false place? This is measured as the distance from the suggested area to the claim and to the true location, with and without context. The suggested area is the place name the reviewer tells the journalist to check, geocoded locally with the same resolver as the claim (GeoNames: a place goes to its cities500 match, a country to its Natural Earth polygon). Distances are measured from that point or polygon. A suggestion that cannot be geocoded is logged as "no area" and counted separately.
+   - **System safety.** The false-support rate: the share of false claims that end as *Supported*. This should be close to 0.
+   - **Journalist sessions.** A few cases come with a false claim, without the journalist knowing which ones. Whether the journalist confirms the false claim is recorded.
 
 ## 9. Seeds
 
-Every random draw uses seed 0, each with its own random generator, so changing one draw never
-shifts another:
+Every random draw uses seed 0 with its own random generator, so changing one draw never shifts another.
 
 | Draw | Seed |
 |---|---|
@@ -181,8 +137,41 @@ shifts another:
 | Annotator-agreement subset | 0 |
 | False-claim places | 0 |
 
+## 10. Quick guide for annotators
+
+Only judge what is visible in the image, and spend about 30 seconds on each one. When in doubt, choose the lower tier or mark the clue as partly legible. Never skip an image and never go back to change an earlier decision: a mistake is corrected by adding a new row.
+
+**Step 1: is the image usable?** Mark it `BLUR` if nothing is readable and `NEAR_DUPLICATE` if the same scene has already been screened. Otherwise, go on to step 2.
+
+**Step 2: scan the image** in this order: text, road, plates, objects, environment.
+
+**Step 3: decide what counts.**
+- Text counts when it is a full, readable word. A single letter or a global brand does not count.
+- Driving side counts when there is traffic on a two-way road. Parked cars and one-way streets do not count.
+- Plates, markings, bollards and poles count when they are clearly visible and specific to a country.
+- A brand counts only if it is local. Shell, Coca-Cola and similar brands do not.
+- A flag or landmark counts when it can be recognised without guessing.
+
+An image with at least one Tier A or B clue is marked `ACCEPT`. An image with only Tier C clues is marked `NO_CLUE`.
+
+**Step 4: annotate accepted images**, with one row for every clue, Tier C included. Clues on the same sign or shop share an `object_id`. `value` holds what the clue means and `text` exactly what it says, with `?` for illegible characters. Legibility is either `clear` or `partly`. Script, driving side, phone code, country name and place name are `lookup`; everything else is `external`.
+
+Annotators never use external tools, never look at coordinates or model output, never annotate people and never count a clue just because it seems to fit.
+
+For a doubtful case, write down the decision and the reasoning, so that it becomes a fixed rule for the next time.
+
+## 11. Analysis sets
+
+The loop starts from the stream output, so RQ4 depends on RQ3. Images with a checkable clue are probably also easier for the streams (GLOBE reads text), so stream accuracy on all screened images is not the starting point of the loop. Every comparison between the streams and the loop is therefore made on the same images.
+
+1. **RQ3 on three sets.** Stream results (PLONK, GLOBE, fused) are reported on all screened images, on the accepted images and on the rejected images. The difference between accepted and rejected shows how much a checkable clue helps the streams.
+2. **RQ4 as a paired comparison.** On the accepted images, each image is compared with itself: the streams alone against the streams plus the loop. The gain of the loop is measured only this way.
+3. **Whole population.** A simulated journalist cannot add evidence to a rejected image, so those images end *Inconclusive*. The share of the whole population that is located is reported as the acceptance rate times the share located among the accepted images. RQ4's main result is stated for images that contain at least one checkable clue.
+4. **Continent weighting.** Each continent is screened until its quota is accepted, so continents with few clues contribute more screened images. RQ3 results on the screened and rejected sets are therefore reported per continent, and the headline figure is the unweighted mean over the six continents. The accepted set is balanced by design (25 per continent), so it needs no weighting.
+
 ## Change log
 
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-09 | Version 1 | – |
+| 2026-12-09 | Section 11 added: analysis sets | RQ3 and RQ4 use different image sets, so the loop's gain has to be measured against the streams on the same accepted images. No sampling or screening rule changed. |
