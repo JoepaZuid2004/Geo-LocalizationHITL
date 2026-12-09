@@ -100,7 +100,7 @@ Each clue gets one row with the following fields:
 | `value` | the interpreted value, for example `GREEK`, `LEFT` or `+30` |
 | `text` | the literal text, if there is any |
 | `legibility` | clear or partly legible |
-| `route` | `lookup` for script, driving side, phone code, country name and place name; `external` for everything else, which enters the SDSS as external evidence |
+| `route` | `lookup` for script, driving side, phone code, country name and place name; `external` for everything else; these have no lookup table and reach the system only as the journalist's observations to the AI reviewer (text, plus a crop of the box if there is one) |
 | `box` | an optional region on the image |
 
 Each image also records its strongest tier and its number of clues.
@@ -175,3 +175,4 @@ The loop starts from the stream output, so RQ4 depends on RQ3. Images with a che
 |---|---|---|
 | 2026-12-09 | Version 1 | – |
 | 2026-12-09 | Section 11 added: analysis sets | RQ3 and RQ4 use different image sets, so the loop's gain has to be measured against the streams on the same accepted images. No sampling or screening rule changed. |
+| 2026-12-09 | Section 6: `external` clues go to the AI reviewer as observations, not into the SDSS | They have no lookup table, so they cannot become a layer; the reviewer is the only component that can read them. No sampling, screening or annotation rule changed. |

@@ -63,10 +63,10 @@ The decision tree decides when the loop has reached an outcome. It runs every ti
 Definitions:
 
 - **Confirmed evidence**: the human evidence the journalist has added or accepted (see [Evidence](#evidence)). The AI layers and AI suggestions the journalist has not accepted are never confirmed evidence.
-- **Confirmed area**: the area where all confirmed evidence overlaps, as exact geometry: in the countries compatible with every clue (weak countries count as compatible), inside every location match, outside every ruled-out area. Place-name clues stay a factor layer and don't confirm an area, because signs mislead ("London Road" in Leeds).
+- **Confirmed area**: the area where all confirmed evidence overlaps, as exact geometry: in the countries compatible with every clue (weak countries count as compatible), inside every strong location match, outside every strong ruled-out area. Weak and moderate external evidence only shapes the search map: the confirmed area is a hard cut-off, so evidence the journalist is unsure about doesn't make it smaller. Place-name clues stay a factor layer and don't confirm an area, because signs mislead ("London Road" in Leeds).
 - **C1** applies when the confirmed area is empty: the confirmed evidence cannot all be true.
 - **C2** compares the confirmed area with the claim area: *Within* if it lies inside the claim area, *Outside* if it doesn't touch the claim area plus the near-claim margin (20 km), *Possibly* otherwise. A match just outside the claim radius is therefore Possibly, not Contradicted.
-- **C3** compares the size of the confirmed area with the target precision set at the start.
+- **C3** compares the confirmed area with the target precision set at the start. Levels: *country* (the confirmed area lies within one country), *region* / *city* / *exact spot* (its largest distance across is at most 200 / 25 / 1 km). Size doesn't work at country level: Russia and Luxembourg are both one country.
 
 The outcome has two parts, the location conclusion and the claim verdict. When C2 decides the claim, the loop can still go on to locate the image. When C2 = Possibly and C3 = Yes, the claim is no longer just "possibly": the located area is compared with the claim again, so *Located* also gives a claim verdict.
 
@@ -242,9 +242,11 @@ Case database: local SQLite, one row per case (id, claim lat/lon (empty without 
 
 ## Evaluation
 
-The evaluation design is still open (see [Open decisions](#open-decisions)). Fixed so far:
+Fixed in three protocols under `eval/`:
 
-- Benchmark images: sampled, screened and annotated as fixed in [eval/sampling_protocol.md](eval/sampling_protocol.md). In short: random from the OSV-5M test split, screened in a fixed random order until 150 images with a narrowing or identifying clue are accepted (25 per continent, at most 5 per country). The streams are evaluated on all screened images (RQ3), the loop on the accepted ones (RQ4). Validation: the 50 GLOBE pilot images plus 100 random images, never in the test set.
+- [sampling_protocol.md](eval/sampling_protocol.md): random from the OSV-5M test split, screened in a fixed random order until 150 images with a narrowing or identifying clue are accepted (25 per continent, at most 5 per country). The streams are evaluated on all screened images (RQ3), the loop on the accepted ones (RQ4), and every stream-vs-loop comparison is made on the same images. Validation: the 50 GLOBE pilot images plus 100 random images, never in the test set.
+- [rq3_protocol.md](eval/rq3_protocol.md): PLONK, GLOBE and fused on point accuracy (PLONK's point is one sample, as in its paper), calibration and size of the 50% / 90% regions, and what PLONK–GLOBE disagreement says; bootstrap intervals.
+- [rq4_protocol.md](eval/rq4_protocol.md): a simulated journalist on the accepted images (annotated clues, then perfect checks of the ranked candidates, at most 10), measured by narrowing per step and checks until found; plus two journalists as case studies.
 - Tune on validation only; fix all parameters before the single test run. Anything about claims is written down before any tuning on validation.
 - Run the AI streams once per image and cache the outputs; evaluation variants only re-run fusion and the decision tree.
 - OSV-5M's `drive_side` column is unreliable (GB and UY both 0); use `driving_side.json` instead.
@@ -261,11 +263,6 @@ The evaluation design is still open (see [Open decisions](#open-decisions)). Fix
 
 Don't decide these alone; propose options.
 
-**Decision tree**
-
-- *Strength.* Does all confirmed evidence shape the confirmed area, or only strong location matches and strong ruled-out areas (weak/moderate ones then only shape the search map)?
-- *Target precision levels* and how the size of the confirmed area is measured (e.g. its largest distance across).
-
 **AI reviewer**
 
 - Output format (free text or sections, beyond the fixed "Area to check" line) and how an accepted suggestion is turned into an evidence item.
@@ -275,7 +272,8 @@ Don't decide these alone; propose options.
 
 **Evaluation**
 
-- Evaluation design for RQ3 and RQ4. Ideas: streams alone vs fused (distance to truth, calibration of the 50% / 90% regions, does PLONK–GLOBE disagreement predict errors?); the loop with a simulated journalist (clues from the ground truth with error rates, external evidence after check requests) and/or the journalist sessions; false claims at 25 / 200 / 750 / 2,500 km (GeoNames populated places); sensitivity (minimum values, GLOBE country value, weight sharing on/off, external-evidence values); time and peak VRAM per image. The AI streams alone never produce confirmed evidence, so on their own they always end *Inconclusive*: compare them with the loop on detection instead.
+- Sensitivity analysis (minimum values, GLOBE country value, weight sharing on/off, external-evidence values): whether and how to report it.
+- Evaluating the AI reviewer (suggestion accuracy, claim bias, wrong observations from the journalist): later, not part of RQ3/RQ4.
 
 **Other**
 
