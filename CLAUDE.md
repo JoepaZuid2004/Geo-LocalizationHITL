@@ -267,7 +267,7 @@ Fixed in three protocols under `eval/`:
 
 ## Status
 
-- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling and screening tool (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`), decision tree and outcome record (`sdss/decision_tree.py`, `sdss/outcome.py`), audit event log and PROV export (`audit/`), case database (`cases/`).
+- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling and screening tool (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`), decision tree and outcome record (`sdss/decision_tree.py`, `sdss/outcome.py`), audit event log and PROV export (`audit/`), case database and the case session that links all parts from the command line (`cases/`, run with `uv run python -m cases.run_case CASE.json`).
 - Next: settle the open decisions below, then build one component at a time.
 - Build order: pipeline end to end from the command line → evaluation → interface last.
 - The tool must be ready in early January 2027, for the journalist sessions in mid-January.
@@ -288,6 +288,8 @@ Don't decide these alone; propose options.
 - Evaluating the AI reviewer (suggestion accuracy, claim bias, wrong observations from the journalist): later, not part of RQ3/RQ4.
 
 **Other**
+
+- The search map after confirmed evidence: AI layers go down to 0.001 and human evidence only to 0.05, so when PLONK is wrong the many low-valued cells still hold most of the total and the 50% region stays large, even with a strong location match (pilot image 1019032148921333: a Kampala claim stayed inside the 50% region). Options: limit the search map to the confirmed area, or lower the value outside strong evidence. To settle with the tuning on validation.
 
 - The fixed list of override reasons for the final verdict (proposal: other evidence, tool evidence wrong, precision insufficient, source context, other); until then any reason code is accepted.
 
