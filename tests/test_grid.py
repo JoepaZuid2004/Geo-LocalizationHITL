@@ -1,7 +1,7 @@
 """Tests for sdss/grid.py.
 
 The cell -> countries tests read data/h3/cell_countries_res3.json, so run
-data/prepare_cell_countries.py once before running them.
+`uv run python -m data.prepare_cell_countries` once before running them.
 """
 
 import json
@@ -80,9 +80,17 @@ def test_distance_across_the_antimeridian_is_short():
     (61.2181, -149.9003, "US"),  # Anchorage
     (37.9838, 23.7275, "GR"),    # Athens
     (9.5624, 44.0770, "SO"),     # Hargeisa, Somaliland: no ISO code of its own
+    (4.9224, -52.3135, "GF"),    # Cayenne: Natural Earth merges French Guiana into France
+    (-10.4217, 105.6791, "CX"),  # Christmas Island: merged into Australia
+    (78.2232, 15.6267, "SJ"),    # Longyearbyen, Svalbard: merged into Norway
+    (48.8566, 2.3522, "FR"),     # Paris: the mainland keeps its code
 ])
 def test_cell_contains_the_right_country(table, lat, lon, iso):
     assert iso in table.countries_of(cell_of(lat, lon))
+
+
+def test_overseas_territory_no_longer_counts_as_its_parent(table):
+    assert "FR" not in table.countries_of(cell_of(4.9224, -52.3135))  # Cayenne
 
 
 def test_border_cell_has_both_countries(table):

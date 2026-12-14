@@ -2,7 +2,9 @@
 
 Run once from the repo root (takes a minute or two):
 
-    uv run python data/prepare_cell_countries.py
+    uv run python -m data.prepare_cell_countries
+
+(-m, so the script can import sdss/ from the repo root.)
 
 Writes data/h3/cell_countries_res3.json. The SDSS needs it to turn country-level
 evidence (clues, GLOBE's country) into values per cell. The output is deterministic
@@ -18,6 +20,10 @@ Choices:
   includes them in (NO_ISO_TO_COUNTRIES); otherwise their cells would have no country
   and a correct country clue would count as incompatible there. Any other area without
   a code is skipped and listed in the output's _meta.
+- Overseas territories that Natural Earth merges into another country (French Guiana
+  into France, Christmas Island into Australia) get their own code, with the same rule
+  as point lookups (sdss.countries.split_overseas); the polygons that changed are
+  listed in _meta.
 """
 
 import hashlib
@@ -26,13 +32,14 @@ from importlib.metadata import version
 from pathlib import Path
 
 import h3
-import shapefile  # the pyshp package
+
+from lookups.places import CITIES_FILE, read_place_points
+from sdss.countries import ISO_FIELD, read_natural_earth, split_overseas
 
 REPO = Path(__file__).resolve().parent.parent
 SOURCE = REPO / "data" / "naturalearth" / "ne_50m_admin_0_countries.zip"
 RESOLUTION = 3
 OUT = REPO / "data" / "h3" / f"cell_countries_res{RESOLUTION}.json"
-ISO_FIELD = "ISO_A2_EH"
 # Natural Earth NAME -> ISO-2 codes for areas without their own ISO code. Siachen is
 # disputed between India and Pakistan, so it gets both.
 NO_ISO_TO_COUNTRIES = {
@@ -79,28 +86,22 @@ def cells_for_part(rings: list) -> tuple[set[str], list[str]]:
 
 def main() -> int:
     cell_countries: dict[str, set[str]] = {}
-    skipped, warnings = [], []
+    warnings = []
+    reassigned: dict[str, int] = {}  # "FR->GF" -> number of polygons
 
-    with shapefile.Reader(str(SOURCE)) as reader:
-        for item in reader.iterShapeRecords():
-            fields = item.record.as_dict()
-            iso, name = fields[ISO_FIELD], fields["NAME"]
-            if iso != "-99":
-                isos = [iso]
-            elif name in NO_ISO_TO_COUNTRIES:
-                isos = NO_ISO_TO_COUNTRIES[name]
-            else:
-                skipped.append(name)
-                continue
-            geo = item.shape.__geo_interface__
-            # A MultiPolygon is a list of Polygons (e.g. a country with islands); each
-            # part is handled on its own so the distance check uses that part's extent.
-            parts = [geo["coordinates"]] if geo["type"] == "Polygon" else geo["coordinates"]
-            for rings in parts:
-                cells, part_warnings = cells_for_part(rings)
-                warnings.extend(f"{name}: {w}" for w in part_warnings)
-                for cell in cells:
-                    cell_countries.setdefault(cell, set()).update(isos)
+    features, skipped = read_natural_earth(SOURCE, NO_ISO_TO_COUNTRIES)
+    # A country with islands consists of several polygons; each is handled on its own,
+    # so the distance check uses that polygon's extent and an overseas territory can
+    # get its own code.
+    for part in split_overseas(features, read_place_points()):
+        if part.isos != part.parent:
+            key = f"{'+'.join(part.parent)}->{'+'.join(part.isos)}"
+            reassigned[key] = reassigned.get(key, 0) + 1
+        rings = part.geometry.__geo_interface__["coordinates"]
+        cells, part_warnings = cells_for_part(rings)
+        warnings.extend(f"{part.label}: {w}" for w in part_warnings)
+        for cell in cells:
+            cell_countries.setdefault(cell, set()).update(part.isos)
 
     output = {
         "_meta": {
@@ -114,6 +115,10 @@ def main() -> int:
             "pyshp": version("pyshp"),
             "assigned_without_iso": NO_ISO_TO_COUNTRIES,
             "skipped_without_iso": sorted(skipped),
+            "places_source": CITIES_FILE.name,
+            "places_sha256": hashlib.sha256(CITIES_FILE.read_bytes()).hexdigest(),
+            "shapely": version("shapely"),
+            "overseas_parts_reassigned": dict(sorted(reassigned.items())),
         },
         "cells": {cell: sorted(isos) for cell, isos in sorted(cell_countries.items())},
     }
@@ -125,6 +130,7 @@ def main() -> int:
     border = sum(1 for isos in cell_countries.values() if len(isos) > 1)
     print(f"{len(cell_countries)} land cells, {len(countries)} countries, {border} border cells")
     print(f"Skipped (no ISO code): {', '.join(sorted(skipped)) or 'none'}")
+    print(f"Overseas parts reassigned: {dict(sorted(reassigned.items())) or 'none'}")
     print(f"Warnings: {len(warnings)}")
     for warning in warnings[:20]:
         print("  " + warning)

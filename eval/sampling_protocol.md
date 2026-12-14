@@ -20,6 +20,8 @@ The images come from the OSV-5M test split (CC BY-SA 4.0). The SHA-256 hash of `
 ## 3. Random pool
 
 1. The truth country is derived from each image's coordinates using Natural Earth 1:50m admin 0 (`ISO_A2_EH`), the same polygons the SDSS uses. The `country` label from OSV-5M is stored next to it, and any mismatches are reported.
+   - Natural Earth merges some overseas territories into the country that governs them (French Guiana into France, Christmas Island into Australia, Svalbard into Norway). Every separate polygon therefore gets the country code that most GeoNames cities500 places in it carry (a place just outside a simplified coastline counts for the nearest polygon within 10 km), but only if that code has no polygon of its own in Natural Earth. These territories thus keep their own code and continent, while enclaves and disputed border areas stay as Natural Earth draws them. The SDSS cell table uses the same rule.
+   - A point just outside every polygon (simplified 1:50m coastline) gets the nearest country within 10 km; a point further out gets the OSV-5M label. Which of the three applies is stored per image.
 2. The continent comes from GeoNames `countryInfo.txt` (the `Continent` column).
 3. Images are drawn at random per country, with a fixed seed, from the sorted list of ids. A country contributes at most 30 images, or all of its images if it has fewer.
 4. No two sampled images may lie within 1 km of each other. This avoids near-copies taken during the same drive.
@@ -82,20 +84,20 @@ The validation images are removed from the pool before the test screening order 
 | Brands and chains | fuel stations, supermarkets, telecom shops |
 | Currency | € or ₺ on a price board |
 
-**Tier C: weak.** These are environmental clues: vegetation, soil colour, terrain, snow, architecture and roofing, sun position and shadows. They are recorded, but they are never enough on their own for an image to be accepted.
+**Tier C: weak.** These are environmental clues: vegetation, soil colour, terrain, snow, architecture and roofing, sun position and shadows. They are never enough on their own for an image to be accepted, and they are not annotated.
 
 People's clothing, skin colour and appearance are never annotated.
 
 ## 6. Annotation
 
-Each clue gets one row with the following fields:
+Annotation is a separate step after screening and covers only the accepted images. The clues are needed for the RQ4 simulation, where the simulated journalist enters them. Each Tier A and Tier B clue gets one row with the following fields:
 
 | Field | Values |
 |---|---|
 | `image_id` | OSV-5M id |
 | `clue_id` | number of the clue within the image |
 | `object_id` | groups clues that belong to the same object (one sign, one shop) |
-| `tier` | A, B or C |
+| `tier` | A or B |
 | `type` | one of the clue types from section 5 |
 | `value` | the interpreted value, for example `GREEK`, `LEFT` or `+30` |
 | `text` | the literal text, if there is any |
@@ -109,7 +111,7 @@ All accepted images are annotated before any stream output for them is looked at
 
 ## 7. Annotator agreement
 
-A second annotator independently screens and annotates 30 images, drawn at random (seeded) from the screened images. Cohen's kappa is reported for the accept/reject decision and for the strongest tier per image.
+A second annotator independently screens 30 images, drawn at random (seeded) from the screened images. Cohen's kappa is reported for the accept/reject decision.
 
 ## 8. Claim conditions (wrong-hint check)
 
@@ -139,7 +141,7 @@ Every random draw uses seed 0 with its own random generator, so changing one dra
 
 ## 10. Quick guide for annotators
 
-Only judge what is visible in the image, and spend about 30 seconds on each one. When in doubt, choose the lower tier or mark the clue as partly legible. Never skip an image and never go back to change an earlier decision: a mistake is corrected by adding a new row.
+Screening is a quick accept/reject decision, about five seconds per image, and no reasoning is written down. Only judge what is visible in the image. When in doubt, choose the lower tier. Never skip an image and never go back to change an earlier decision: a mistake is corrected by adding a new row.
 
 **Step 1: is the image usable?** Mark it `BLUR` if nothing is readable and `NEAR_DUPLICATE` if the same scene has already been screened. Otherwise, go on to step 2.
 
@@ -154,11 +156,11 @@ Only judge what is visible in the image, and spend about 30 seconds on each one.
 
 An image with at least one Tier A or B clue is marked `ACCEPT`. An image with only Tier C clues is marked `NO_CLUE`.
 
-**Step 4: annotate accepted images**, with one row for every clue, Tier C included. Clues on the same sign or shop share an `object_id`. `value` holds what the clue means and `text` exactly what it says, with `?` for illegible characters. Legibility is either `clear` or `partly`. Script, driving side, phone code, country name and place name are `lookup`; everything else is `external`.
+**Step 4: annotate accepted images**, as a separate step after screening, with one row for every Tier A and Tier B clue. Clues on the same sign or shop share an `object_id`. `value` holds what the clue means and `text` exactly what it says, with `?` for illegible characters. Legibility is either `clear` or `partly`; when in doubt, choose `partly`. Script, driving side, phone code, country name and place name are `lookup`; everything else is `external`.
 
 Annotators never use external tools, never look at coordinates or model output, never annotate people and never count a clue just because it seems to fit.
 
-For a doubtful case, write down the decision and the reasoning, so that it becomes a fixed rule for the next time.
+A doubtful case that keeps coming back is written down once as a rule, so that it is decided the same way every time.
 
 ## 11. Analysis sets
 
@@ -176,3 +178,5 @@ The loop starts from the stream output, so RQ4 depends on RQ3. Images with a che
 | 2026-12-09 | Version 1 | – |
 | 2026-12-09 | Section 11 added: analysis sets | RQ3 and RQ4 use different image sets, so the loop's gain has to be measured against the streams on the same accepted images. No sampling or screening rule changed. |
 | 2026-12-09 | Section 6: `external` clues go to the AI reviewer as observations, not into the SDSS | They have no lookup table, so they cannot become a layer; the reviewer is the only component that can read them. No sampling, screening or annotation rule changed. |
+| 2026-12-13 | Sections 5, 6, 7 and 10: screening is a quick accept/reject decision (about 5 s, no written reasoning); only accepted images are annotated, Tier A and B clues only; kappa for accept/reject only | Screening ~1,500 images at 30 s each with full annotation was more work than needed: acceptance only depends on whether a Tier A or B clue is present, and only the accepted images' clues are used (RQ4 simulation). No sampling or acceptance rule changed. |
+| 2026-12-14 | Section 3.1: overseas territories split off from the country that governs them; fallback for points just outside every polygon | A first draw (no image opened, only counts looked at) showed ~430 images in overseas territories counted as their parent country (e.g. 84 French Guiana and 130 Christmas Island images as FR and AU), which puts them on the wrong continent and makes correct clues (+594) exclude the true country; 594 coastal points lay further than 10 km from any 1:50m polygon. That draw was discarded and redone with this rule. |

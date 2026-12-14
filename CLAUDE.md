@@ -146,7 +146,8 @@ GeoINT tables (by marouane53, mostly from Geo-Sleuth), GeoNames and Natural Eart
 | `country_names.json` | country name on a sign | constraint (identifying) |
 | `countries.json` | master list, ISO-2 join key | – |
 | GeoNames cities500 | place-name clue, geocoding the claim, GLOBE's city | factor |
-| Natural Earth 1:50m admin 0 | country polygons (join on `ISO_A2_EH`, not `ISO_A2`) | – |
+| Natural Earth 1:50m admin 0 | country polygons (join on `ISO_A2_EH`, not `ISO_A2`; overseas territories that Natural Earth merges into their parent, such as French Guiana into France, get the cities500 majority code of their polygon, if that code has no polygon of its own) | – |
+| Natural Earth 1:10m admin 1 | region polygons for region-scale claims (only the 1:10m set covers every country) | – |
 
 Lookups work at country scale only. City-scale evidence comes from GLOBE's city, PLONK, a cities500 match or human evidence.
 
@@ -190,13 +191,16 @@ The journalist can dismiss any layer (PLONK, GLOBE, a clue, an external evidence
 
 **Display: no percentages.** Journalists distrust probabilities ("based on what?"), and the fused values are not calibrated probabilities (they depend on minimum values and weights). The map shows 5 colour classes from the cumulative levels (cells holding the top 10% / 25% / 50% / 75% / 90%; the rest uncoloured), with the legend "less likely → more likely"; the 50% and 90% outlines are class boundaries. Candidates are shown as a ranking, explained per source (which layer points where). The interface says "search map" and "most likely areas", not "probability". Internally the maths stays probabilistic, and the evaluation reports calibration.
 
-**Claim area.** A claim is a point, a place or a country, resolved locally via GeoNames:
+**Claim area.** A claim is a point, a place, a region or a country, resolved locally:
 
 - Point → the point + claim radius.
 - Place → a cities500 match + claim radius (several matches: the journalist picks one, logged).
-- Country → its Natural Earth polygon.
+- Region (an oblast, province, state) → its Natural Earth admin-1 polygon (several matches: the journalist picks one, logged).
+- Country → its Natural Earth admin-0 polygon.
 
-The claimed country is the country of the place, or the country the point lies in.
+The claimed country is the country of the place or region, or the country the point lies in.
+
+**Claimed time.** Only logged for the human; no component uses it.
 
 ### Parameters
 
@@ -245,8 +249,8 @@ Case database: local SQLite, one row per case (id, claim lat/lon (empty without 
 Fixed in three protocols under `eval/`:
 
 - [sampling_protocol.md](eval/sampling_protocol.md): random from the OSV-5M test split, screened in a fixed random order until 150 images with a narrowing or identifying clue are accepted (25 per continent, at most 5 per country). The streams are evaluated on all screened images (RQ3), the loop on the accepted ones (RQ4), and every stream-vs-loop comparison is made on the same images. Validation: the 50 GLOBE pilot images plus 100 random images, never in the test set.
-- [rq3_protocol.md](eval/rq3_protocol.md): PLONK, GLOBE and fused on point accuracy (PLONK's point is one sample, as in its paper), calibration and size of the 50% / 90% regions, and what PLONK–GLOBE disagreement says; bootstrap intervals.
-- [rq4_protocol.md](eval/rq4_protocol.md): a simulated journalist on the accepted images (annotated clues, then perfect checks of the ranked candidates, at most 10), measured by narrowing per step and checks until found; plus two journalists as case studies.
+- [rq3_protocol.md](eval/rq3_protocol.md): PLONK, GLOBE and fused on point accuracy, calibration and size of the 50% / 90% regions, and what PLONK–GLOBE disagreement says; paired tests and bootstrap intervals. The fused point is the finest prediction inside the top fused cell (GLOBE's city, else the mean PLONK sample there), not the cell centre; ties under complete disagreement go to GLOBE (better on IM2GPS3K in its paper). PLONK's point is reported both as one sample (as in its paper) and by the same top-cell rule, so fused vs PLONK isolates the effect of fusion.
+- [rq4_protocol.md](eval/rq4_protocol.md): a simulated journalist on the accepted images (annotated clues, then perfect checks of the highest-ranked grid cells, one cell per check, at most 5), measured by narrowing per step and checks until found; plus two journalists as case studies.
 - Tune on validation only; fix all parameters before the single test run. Anything about claims is written down before any tuning on validation.
 - Run the AI streams once per image and cache the outputs; evaluation variants only re-run fusion and the decision tree.
 - OSV-5M's `drive_side` column is unreliable (GB and UY both 0); use `driving_side.json` instead.
@@ -277,8 +281,6 @@ Don't decide these alone; propose options.
 
 **Other**
 
-- Claims at region scale (e.g. an oblast or province): needs admin-1 polygons (e.g. Natural Earth admin 1), not in the data yet; or leave out.
-- Use of the claimed time: only the switched year in `driving_side.json`, or just logged for the human.
 - Drawn geometry → cells: res-3 cells are ~110 km, while a Street View match is a point and a ruled-out area may be one town. E.g. a cell is inside if its centre is inside the shape, or values are scaled by the covered fraction; below cell size, narrowing only happens through the exact geometry.
 - Interface details (keep simple, e.g. Streamlit + map; built last).
 

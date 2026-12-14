@@ -34,6 +34,17 @@ def normalise_place_name(name: str) -> str:
     return " ".join(no_accents.casefold().replace("-", " ").split())
 
 
+def read_place_points(path: Path = CITIES_FILE) -> list[tuple[float, float, str]]:
+    """(lat, lon, country code) of every place in cities500, in file order."""
+    with zipfile.ZipFile(path) as archive:
+        text = archive.read(f"{path.stem}.txt").decode("utf-8")
+    points = []
+    for line in text.splitlines():
+        f = line.split("\t", 9)  # only the first columns are needed
+        points.append((float(f[4]), float(f[5]), f[8]))
+    return points
+
+
 class Gazetteer:
     """cities500, with a name index per country.
 
