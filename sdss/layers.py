@@ -12,14 +12,17 @@ all, so it stays neutral instead of pulling cells down.
 from dataclasses import dataclass, field
 
 import h3
+import numpy as np  # comes with shapely
 from shapely.geometry import MultiPolygon, Polygon
 
 from clues.evidence import ExternalEvidence
 from lookups.clues import CountryConstraint
 from lookups.places import Gazetteer
 from sdss import parameters as p
-from sdss.grid import RESOLUTION, CellCountries, cell_of, cell_polygon, neighbours
-from sdss.shapes import wrap_antimeridian
+from sdss.countries import CountryShapes
+from sdss.grid import (RESOLUTION, CellCountries, cell_centres, cell_of, cell_polygon,
+                       distances_km)
+from sdss.shapes import distances_to_shape_km, wrap_antimeridian
 
 
 @dataclass(frozen=True)
@@ -37,59 +40,87 @@ class Layer:
 
 
 def plonk_layer(lats: list[float], lons: list[float], cells: list[str],
-                minimum: float | None = None) -> Layer:
-    """Density of PLONK's sampled locations per cell, smoothed over neighbouring cells.
+                minimum: float | None = None, bandwidth_km: float | None = None) -> Layer:
+    """Kernel density of PLONK's sampled locations at every cell centre.
 
-    minimum: lowest value; None = PLONK_MIN_VALUE. Other values are for tuning runs.
+    Every sample spreads a Gaussian bump over its surroundings: a cell d km away gets
+    exp(-(d / bandwidth)² / 2) from it. The bumps are added up and divided by the highest
+    total (best cell = 1). Unlike counting samples per cell, a cell right next to a
+    cluster gets a high value too, and the result does not depend on where cell
+    borders happen to fall.
+
+    minimum, bandwidth_km: None = PLONK_MIN_VALUE, PLONK_BANDWIDTH_KM; other values
+    are for tuning runs.
     """
     minimum = p.PLONK_MIN_VALUE if minimum is None else minimum
+    bandwidth = p.PLONK_BANDWIDTH_KM if bandwidth_km is None else bandwidth_km
     if not lats or len(lats) != len(lons):
         raise ValueError("need the same, non-zero number of latitudes and longitudes")
-    weights = dict.fromkeys(cells, 0.0)
-    for lat, lon in zip(lats, lons):
-        cell = cell_of(lat, lon)
-        weights[cell] += 1.0
-        for neighbour in neighbours(cell):
-            weights[neighbour] += p.PLONK_NEIGHBOUR_WEIGHT
-    top = max(weights.values())
-    values = {cell: max(weight / top, minimum) for cell, weight in weights.items()}
-    # max() returns the first of equal cells; cells are sorted, so this is deterministic.
-    peak = max(weights, key=weights.get)
-    return Layer("plonk", values, {"n_samples": len(lats), "peak_cell": peak, "minimum": minimum})
+    cell_lats, cell_lons = cell_centres(cells)
+    sample_lats, sample_lons = np.asarray(lats, float), np.asarray(lons, float)
+    density = np.zeros(len(cells))
+    # A cells x samples table for all 1,000 samples would take ~330 MB, so 100 samples
+    # at a time. The order is fixed, so the sums are the same on every run.
+    for start in range(0, len(sample_lats), 100):
+        part = slice(start, start + 100)
+        km = distances_km(cell_lats[:, None], cell_lons[:, None],
+                          sample_lats[None, part], sample_lons[None, part])
+        density += np.exp(-0.5 * (km / bandwidth) ** 2).sum(axis=1)
+    relative = density / density.max()
+    values = {cell: max(float(v), minimum) for cell, v in zip(cells, relative)}
+    # argmax returns the first of equal cells; cells are sorted, so this is deterministic.
+    peak = cells[int(np.argmax(density))]
+    return Layer("plonk", values, {"n_samples": len(lats), "peak_cell": peak,
+                                   "minimum": minimum, "bandwidth_km": bandwidth})
 
 
 def globe_layer(country: str | None, city: str | None, cells: list[str],
-                cell_countries: CellCountries, country_neighbours: dict[str, frozenset[str]],
-                gazetteer: Gazetteer, minimum: float | None = None) -> Layer | None:
-    """GLOBE's prediction: its city's cell, its country, the bordering countries, the rest.
+                cell_countries: CellCountries, country_shapes: CountryShapes,
+                gazetteer: Gazetteer, minimum: float | None = None,
+                decay_km: float | None = None) -> Layer | None:
+    """GLOBE's prediction: its city's cell = 1, its country = GLOBE_COUNTRY_VALUE, and
+    outside the country a value that falls with distance to it (Tobler's first law):
 
-    minimum: value for the rest of the world; None = GLOBE_MIN_VALUE.
+        GLOBE_COUNTRY_VALUE * exp(-d / decay_km), at least `minimum`
+
+    with d the distance in km from the cell centre to the predicted country. A close
+    country across a narrow sea scores higher than the far side of a large neighbour.
+
+    minimum, decay_km: None = GLOBE_MIN_VALUE, GLOBE_DECAY_KM; other values are for
+    tuning runs.
     """
     minimum = p.GLOBE_MIN_VALUE if minimum is None else minimum
+    decay = p.GLOBE_DECAY_KM if decay_km is None else decay_km
     if country is None:
         return None  # GLOBE's answer could not be parsed: no evidence, not evidence against
-    bordering = country_neighbours.get(country, frozenset())
     place = gazetteer.find(city, country) if city else None
     city_cell = cell_of(place.lat, place.lon) if place else None
 
+    geometry = country_shapes.geometry_of(country)
+    if geometry is not None:
+        km = distances_to_shape_km(*cell_centres(cells), geometry)
+        decayed = np.maximum(p.GLOBE_COUNTRY_VALUE * np.exp(-km / decay), minimum)
+    else:
+        # A country without a polygon (missing at 1:50m): only its own cells, no decay.
+        decayed = np.full(len(cells), minimum)
+
     values = {}
-    for cell in cells:
-        isos = cell_countries.countries_of(cell)
+    for cell, outside_value in zip(cells, decayed):
         if cell == city_cell:
             values[cell] = 1.0
-        elif country in isos:
+        elif country in cell_countries.countries_of(cell):
+            # Also border cells whose centre lies just across the border.
             values[cell] = p.GLOBE_COUNTRY_VALUE
-        elif isos & bordering:
-            values[cell] = p.GLOBE_NEIGHBOUR_VALUE
         else:
-            values[cell] = minimum
+            values[cell] = float(outside_value)
 
     city_match = None
     if place:
         city_match = {"geonameid": place.geonameid, "name": place.name,
                       "lat": place.lat, "lon": place.lon, "cell": city_cell}
     details = {"country": country, "city": city, "city_match": city_match,
-               "neighbours": sorted(bordering), "minimum": minimum}
+               "country_polygon": geometry is not None, "minimum": minimum,
+               "decay_km": decay}
     return Layer("globe", values, details)
 
 

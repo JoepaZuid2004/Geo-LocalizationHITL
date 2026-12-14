@@ -14,8 +14,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import h3
+import numpy as np  # comes with shapely
 
 REPO = Path(__file__).resolve().parent.parent
+# The Earth radius h3 uses for great_circle_distance, so every distance in the project
+# (h3's, distances_km, circles in sdss/shapes.py) agrees.
+EARTH_RADIUS_KM = 6371.007180918475
 # Res 3: ~41,000 cells of ~12,400 km² (~110 km across). Res 4 is tested on validation.
 RESOLUTION = 3
 CELL_COUNTRIES_FILE = REPO / "data" / "h3" / f"cell_countries_res{RESOLUTION}.json"
@@ -68,6 +72,24 @@ def all_cells() -> list[str]:
 def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Great-circle distance in km between two points (haversine formula)."""
     return h3.great_circle_distance((lat1, lon1), (lat2, lon2), unit="km")
+
+
+def distances_km(lat1, lon1, lat2, lon2) -> np.ndarray:
+    """distance_km for whole numpy arrays at once (same formula, same Earth radius).
+
+    The arguments broadcast like numpy arithmetic: e.g. cell latitudes as a column and
+    sample latitudes as a row give a cells x samples table of distances.
+    """
+    phi1, phi2 = np.radians(lat1), np.radians(lat2)
+    dphi, dlam = phi2 - phi1, np.radians(np.asarray(lon2) - np.asarray(lon1))
+    a = np.sin(dphi / 2) ** 2 + np.cos(phi1) * np.cos(phi2) * np.sin(dlam / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(np.clip(a, 0.0, 1.0)))
+
+
+def cell_centres(cells: list[str]) -> tuple[np.ndarray, np.ndarray]:
+    """The centres of cells as two arrays: latitudes and longitudes."""
+    points = np.array([h3.cell_to_latlng(cell) for cell in cells])
+    return points[:, 0], points[:, 1]
 
 
 @dataclass(frozen=True)

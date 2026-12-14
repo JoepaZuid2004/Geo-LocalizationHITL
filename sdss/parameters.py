@@ -23,15 +23,18 @@ GLOBE_MIN_VALUE = 0.001
 # Clue layers: a country listed as "weak" for a clue (e.g. a minority script).
 WEAK_VALUE = 0.5
 
-# GLOBE layer: the cell with the predicted city = 1, the rest of the predicted country,
-# the countries bordering it (GeoNames neighbours; the pilot's errors were mostly
-# neighbouring countries), rest of the world = MIN_VALUE.
+# GLOBE layer: the cell with the predicted city = 1, the rest of the predicted country =
+# GLOBE_COUNTRY_VALUE; outside the country the value falls with distance d (km) to it,
+# GLOBE_COUNTRY_VALUE * exp(-d / GLOBE_DECAY_KM), down to GLOBE_MIN_VALUE (Tobler's first
+# law: the pilot's errors were mostly nearby countries). 500 km gives ~0.4 one cell
+# away, ~0.2 at 500 km, ~0.01 at 2,000 km, and the floor beyond ~3,100 km.
 GLOBE_COUNTRY_VALUE = 0.5
-GLOBE_NEIGHBOUR_VALUE = 0.4
+GLOBE_DECAY_KM = 500.0
 
-# PLONK layer: a sample counts 1 for its own cell and this much for each neighbouring
-# cell, because 1,000 samples over ~41,000 cells leave gaps next to clusters.
-PLONK_NEIGHBOUR_WEIGHT = 0.5
+# PLONK layer: a Gaussian kernel density over the samples, with this bandwidth (km),
+# evaluated at every cell centre. Spreads the 1,000 samples over ~41,000 cells without
+# gaps; 100 km is about one cell.
+PLONK_BANDWIDTH_KM = 100.0
 
 # External evidence, by strength: the value outside a location match or supporting
 # region, and inside an area ruled out. Strong = MIN_VALUE: one piece of evidence can

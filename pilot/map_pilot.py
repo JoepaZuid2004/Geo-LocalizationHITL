@@ -18,8 +18,8 @@ import statistics
 from pathlib import Path
 
 from lookups.places import Gazetteer
-from lookups.tables import load_neighbours
 from sdss import parameters as p
+from sdss.countries import load_country_shapes
 from sdss.fusion import fuse, values_at
 from sdss.grid import all_cells, cell_centre, cell_of, distance_km, load_cell_countries
 from sdss.layers import globe_layer, plonk_layer
@@ -39,6 +39,10 @@ def main() -> int:
                         help="minimum of the PLONK layer (tuning)")
     parser.add_argument("--globe-min", type=float, default=p.GLOBE_MIN_VALUE,
                         help="GLOBE's rest-of-world value (tuning)")
+    parser.add_argument("--globe-decay", type=float, default=p.GLOBE_DECAY_KM,
+                        help="GLOBE distance decay in km (tuning)")
+    parser.add_argument("--plonk-bandwidth", type=float, default=p.PLONK_BANDWIDTH_KM,
+                        help="PLONK kernel bandwidth in km (tuning)")
     parser.add_argument("--no-maps", action="store_true",
                         help="only the summary: faster when comparing settings")
     args = parser.parse_args()
@@ -46,7 +50,7 @@ def main() -> int:
 
     cells = all_cells()
     cell_countries = load_cell_countries()
-    country_neighbours = load_neighbours()
+    country_shapes = load_country_shapes()
     gazetteer = Gazetteer()
 
     with args.manifest.open(encoding="utf-8") as f:
@@ -60,9 +64,10 @@ def main() -> int:
         samples = json.loads((args.plonk / f"{image_id}.json").read_text(encoding="utf-8"))["samples"]
 
         layers = [plonk_layer(samples["lat"][:args.n_samples], samples["lon"][:args.n_samples],
-                              cells, minimum=args.plonk_min)]
+                              cells, minimum=args.plonk_min, bandwidth_km=args.plonk_bandwidth)]
         g = globe_layer(globe["country"], globe["city"], cells, cell_countries,
-                        country_neighbours, gazetteer, minimum=args.globe_min)
+                        country_shapes, gazetteer, minimum=args.globe_min,
+                        decay_km=args.globe_decay)
         if g is not None:
             layers.append(g)
         surface = fuse(layers, cells)
@@ -107,7 +112,8 @@ def main() -> int:
 
     n = len(summary)
     print(f"\n{n} images, PLONK {args.n_samples} samples + GLOBE, no clues; "
-          f"minimum PLONK {args.plonk_min}, GLOBE {args.globe_min}")
+          f"minimum PLONK {args.plonk_min}, GLOBE {args.globe_min}; "
+          f"GLOBE decay {args.globe_decay} km, PLONK bandwidth {args.plonk_bandwidth} km")
     print(f"truth inside 50% region: {sum(s['in_50'] for s in summary)}/{n}")
     print(f"truth inside 90% region: {sum(s['in_90'] for s in summary)}/{n}")
     print(f"median truth level: {statistics.median(s['truth_level'] for s in summary):.2f}")

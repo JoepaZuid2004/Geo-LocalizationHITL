@@ -8,15 +8,14 @@ coordinate stays within [-180, 180] and nothing wraps around the whole world.
 
 import math
 
+import numpy as np  # comes with shapely
+import shapely
 from shapely.affinity import translate
 from shapely.geometry import Polygon, box
 from shapely.ops import nearest_points, unary_union
 
-from sdss.grid import distance_km
+from sdss.grid import EARTH_RADIUS_KM, distance_km, distances_km
 
-# The Earth radius h3 uses for great_circle_distance (sdss.grid.distance_km), so a
-# circle's edge lies at exactly radius_km by the distance function used everywhere else.
-EARTH_RADIUS_KM = 6371.007180918475
 CIRCLE_VERTICES = 64
 WORLD = box(-180, -90, 180, 90)
 
@@ -57,6 +56,28 @@ def circle(lat: float, lon: float, radius_km: float):
     ring = [destination(lat, lon, 360 * i / CIRCLE_VERTICES, radius_km)
             for i in range(CIRCLE_VERTICES)]
     return wrap_antimeridian(Polygon(ring))
+
+
+def distances_to_shape_km(lats: np.ndarray, lons: np.ndarray, geometry,
+                          simplify_deg: float = 0.05) -> np.ndarray:
+    """Distance in km from many points to one shape (0 inside it), all at once.
+
+    Used for distance decay around GLOBE's country (~41,000 cells). The shape is first
+    simplified by simplify_deg (~5 km), which changes distances of hundreds of km by a
+    negligible amount and makes this fast. As in distance_between_km, the nearest point
+    is found in degrees, and for a shape near the ±180° meridian also shifted by ±360°.
+    """
+    simple = geometry.simplify(simplify_deg)
+    points = shapely.points(lons, lats)
+    min_lon, _, max_lon, _ = simple.bounds
+    shifts = [0] + ([-360, 360] if min_lon < -150 or max_lon > 150 else [])
+    best = np.full(len(lats), np.inf)
+    for shift in shifts:
+        lines = shapely.shortest_line(points, translate(simple, xoff=shift))
+        ends = shapely.get_coordinates(lines).reshape(-1, 2, 2)  # (point, end, lon/lat)
+        km = distances_km(ends[:, 0, 1], ends[:, 0, 0], ends[:, 1, 1], ends[:, 1, 0])
+        best = np.minimum(best, km)
+    return best
 
 
 def distance_between_km(a, b) -> float:

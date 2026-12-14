@@ -1,12 +1,18 @@
 """Tests for sdss/layers.py, with a small synthetic cell -> country table."""
 
+import math
+
+import numpy as np
 import pytest
+from shapely.geometry import box
 
 from lookups.clues import CountryConstraint
 from lookups.places import Place
 from sdss import parameters as p
-from sdss.grid import CellCountries, all_cells, cell_of, neighbours
+from sdss.countries import CountryShapes
+from sdss.grid import CellCountries, all_cells, cell_centre, cell_of, distance_km, neighbours
 from sdss.layers import clue_layer, globe_layer, plonk_layer
+from sdss.shapes import distances_to_shape_km
 
 CELLS = all_cells()
 AMSTERDAM = cell_of(52.3676, 4.9041)
@@ -22,7 +28,6 @@ TABLE = CellCountries(
            BORDER: frozenset({"NL", "DE"})},
     sha256="test",
 )
-NEIGHBOURS = {"NL": frozenset({"DE", "BE"}), "DE": frozenset({"NL", "FR"})}
 
 
 class FakeGazetteer:
@@ -40,13 +45,33 @@ def test_test_cells_are_distinct():
 
 # PLONK
 
-def test_plonk_peak_cell_is_1_and_neighbours_get_the_neighbour_weight():
-    layer = plonk_layer([52.3676] * 10, [4.9041] * 10, CELLS)
+def centre(cell):
+    """(lat, lon) of a cell centre: samples placed there make expected values exact."""
+    lon, lat = cell_centre(cell)
+    return lat, lon
+
+
+def test_plonk_peak_is_1_and_values_follow_the_gaussian_kernel():
+    lat, lon = centre(AMSTERDAM)
+    layer = plonk_layer([lat] * 10, [lon] * 10, CELLS)
     assert layer.values[AMSTERDAM] == 1.0
-    assert layer.values[neighbours(AMSTERDAM)[0]] == p.PLONK_NEIGHBOUR_WEIGHT
-    assert layer.values[PARIS] == p.PLONK_MIN_VALUE
+    neighbour = neighbours(AMSTERDAM)[0]
+    n_lat, n_lon = centre(neighbour)
+    d = distance_km(lat, lon, n_lat, n_lon)
+    expected = math.exp(-0.5 * (d / p.PLONK_BANDWIDTH_KM) ** 2)
+    assert layer.values[neighbour] == pytest.approx(expected, rel=1e-6)
+    assert layer.values[PARIS] == p.PLONK_MIN_VALUE  # ~430 km: far below the floor
     assert layer.details == {"n_samples": 10, "peak_cell": AMSTERDAM,
-                             "minimum": p.PLONK_MIN_VALUE}
+                             "minimum": p.PLONK_MIN_VALUE,
+                             "bandwidth_km": p.PLONK_BANDWIDTH_KM}
+
+
+def test_plonk_wider_bandwidth_spreads_further():
+    lat, lon = centre(AMSTERDAM)
+    narrow = plonk_layer([lat], [lon], CELLS, bandwidth_km=50)
+    wide = plonk_layer([lat], [lon], CELLS, bandwidth_km=300)
+    assert wide.values[BERLIN] > narrow.values[BERLIN]
+    assert wide.details["bandwidth_km"] == 300
 
 
 def test_plonk_covers_every_cell_within_bounds():
@@ -62,9 +87,11 @@ def test_plonk_minimum_can_be_overridden_for_tuning():
 
 
 def test_plonk_more_samples_means_higher_value():
-    layer = plonk_layer([52.37, 52.37, 52.37, 48.86], [4.90, 4.90, 4.90, 2.35], CELLS)
+    (a_lat, a_lon), (p_lat, p_lon) = centre(AMSTERDAM), centre(PARIS)
+    layer = plonk_layer([a_lat] * 3 + [p_lat], [a_lon] * 3 + [p_lon], CELLS)
     assert layer.values[AMSTERDAM] == 1.0
-    assert layer.values[PARIS] == pytest.approx(1 / 3)
+    # The two clusters lie ~430 km apart, so they barely add to each other.
+    assert layer.values[PARIS] == pytest.approx(1 / 3, abs=1e-3)
 
 
 @pytest.mark.parametrize("lats, lons", [([], []), ([52.0], [4.0, 5.0])])
@@ -75,19 +102,48 @@ def test_plonk_refuses_empty_or_unequal_lists(lats, lons):
 
 # GLOBE
 
-def globe(country, city):
-    return globe_layer(country, city, CELLS, TABLE, NEIGHBOURS, FakeGazetteer())
+# A rough "Netherlands" polygon for the distance decay.
+SHAPES = CountryShapes([("NL", box(3.4, 50.75, 7.2, 53.5))])
+ROME = cell_of(41.9028, 12.4964)
 
 
-def test_globe_city_country_neighbour_and_rest():
+def globe(country, city, **kw):
+    return globe_layer(country, city, CELLS, TABLE, SHAPES, FakeGazetteer(), **kw)
+
+
+def test_globe_city_country_and_decay_outside():
     layer = globe("NL", "Amsterdam")
     assert layer.values[AMSTERDAM] == 1.0
     assert layer.values[MAASTRICHT] == p.GLOBE_COUNTRY_VALUE
-    assert layer.values[BERLIN] == p.GLOBE_NEIGHBOUR_VALUE
-    assert layer.values[PARIS] == p.GLOBE_MIN_VALUE
-    assert layer.values[SEA] == p.GLOBE_MIN_VALUE
+    assert layer.values[SEA] == p.GLOBE_MIN_VALUE  # thousands of km away
     assert layer.details["city_match"]["geonameid"] == 2759794
-    assert layer.details["neighbours"] == ["BE", "DE"]
+    assert layer.details["decay_km"] == p.GLOBE_DECAY_KM
+
+
+def test_globe_value_falls_with_distance_to_the_country():
+    layer = globe("NL", "Amsterdam")
+    # Berlin (~350 km), Paris (~300 km) and Rome (~1,200 km) from the box.
+    assert p.GLOBE_COUNTRY_VALUE > layer.values[PARIS] > layer.values[ROME] > p.GLOBE_MIN_VALUE
+    assert p.GLOBE_COUNTRY_VALUE > layer.values[BERLIN] > layer.values[ROME]
+
+
+def test_globe_decay_follows_the_formula():
+    layer = globe("NL", "Amsterdam")
+    lat, lon = centre(ROME)
+    d = distances_to_shape_km(np.array([lat]), np.array([lon]), SHAPES.geometry_of("NL"))[0]
+    assert layer.values[ROME] == pytest.approx(
+        p.GLOBE_COUNTRY_VALUE * math.exp(-d / p.GLOBE_DECAY_KM), rel=1e-9)
+
+
+def test_globe_decay_can_be_changed_for_tuning():
+    assert globe("NL", "Amsterdam", decay_km=1.0).values[PARIS] == p.GLOBE_MIN_VALUE
+
+
+def test_globe_country_without_polygon_gets_no_decay():
+    layer = globe("DE", None)  # no "DE" polygon in SHAPES
+    assert layer.values[BERLIN] == p.GLOBE_COUNTRY_VALUE  # from the cell table
+    assert layer.values[PARIS] == p.GLOBE_MIN_VALUE
+    assert layer.details["country_polygon"] is False
 
 
 def test_globe_border_cell_counts_as_predicted_country():
@@ -105,8 +161,8 @@ def test_globe_without_city_uses_country_only():
 
 
 def test_globe_minimum_can_be_overridden_for_tuning():
-    layer = globe_layer("NL", "Amsterdam", CELLS, TABLE, NEIGHBOURS, FakeGazetteer(), minimum=0.2)
-    assert layer.values[PARIS] == 0.2
+    layer = globe("NL", "Amsterdam", minimum=0.2)
+    assert layer.values[ROME] == 0.2
 
 
 def test_ai_minimum_is_far_below_clue_minimum():

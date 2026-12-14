@@ -179,8 +179,8 @@ The journalist can dismiss any layer (PLONK, GLOBE, a clue, an external evidence
 
 - Clue layers: minimum 0.05 (one clue can make a cell at most 20× less likely). Constraints: 1 = compatible, 0.05 = incompatible, weak_countries = 0.5. A clue without a lookup match is left out (neutral), never scored 0.
 - AI layers (PLONK; GLOBE's rest of the world): minimum 0.001, because that minimum applies to ~40,000 cells at once: with 0.05, the cells where the AI sees nothing held 80–90% of the fused total and every region became the whole world. Tune on validation for calibration (truth inside the 90% region for ~90% of images, inside the 50% region for ~50%).
-- PLONK layer: samples counted per cell, smoothed over neighbouring cells, divided by the maximum.
-- GLOBE layer: the cell with the predicted city (cities500, searched within the predicted country) = 1, rest of the predicted country = 0.5, bordering countries (GeoNames neighbours; the pilot's errors were mostly neighbouring countries) = 0.4, rest of the world = 0.001. City not found → country part only.
+- PLONK layer: a Gaussian kernel density over the samples at every cell centre (bandwidth 100 km, great-circle distance), divided by the maximum; a cell next to a cluster scores high too, and the result does not depend on where cell borders fall.
+- GLOBE layer: the cell with the predicted city (cities500, searched within the predicted country) = 1, rest of the predicted country = 0.5; outside it the value falls with distance d to the predicted country (Tobler's first law; the pilot's errors were mostly nearby countries): 0.5 · exp(−d / 500 km), down to the 0.001 minimum. A country across a narrow sea thus scores higher than the far side of a large neighbour. City not found → country part only.
 - External evidence (asymmetric, so a shape small compared with a cell never pushes the true location down): location match / supporting region: every cell the drawn shape touches = 1, all other cells = 0.5 / 0.2 / 0.05 for weak / moderate / strong (a Street View point covers almost none of its cell, yet that cell is where it points). Area ruled out: a cell gets 0.5 / 0.2 / 0.05 to the power f, with f the fraction of the cell the shape covers (ruling out one town barely changes its cell; the power equals giving the layer weight f there); untouched cells = 1. A point is drawn as a circle with a radius the journalist gives.
 
 **Weights.** Every independent source has weight 1 (PLONK, GLOBE, each clue object, each external evidence item); clues from the same object share their weight (1 / number of clues). Weights only affect the search map (regions, candidates); outcomes never depend on chosen weights.
@@ -212,11 +212,11 @@ All parameters live in `sdss/parameters.py`; its hash is logged with every outco
 | Claim radius (point, place) | 20 km |
 | Near-claim margin (C2) | 20 km beyond the claim area |
 | Minimum value, clue layers | 0.05 |
-| Minimum value, AI layers (PLONK, GLOBE rest of world) | 0.001 |
+| Minimum value, AI layers (PLONK, GLOBE far from its country) | 0.001 |
 | Weak countries | 0.5 |
 | GLOBE rest of country | 0.5 |
-| GLOBE neighbouring countries | 0.4 |
-| PLONK neighbour-cell weight | 0.5 |
+| GLOBE distance decay (outside the predicted country) | 500 km |
+| PLONK kernel bandwidth | 100 km |
 | External evidence outside (match) / inside (ruled out) | 0.5 / 0.2 / 0.05 for weak / moderate / strong |
 
 `sdss/parameters.py` still contains parameters of an earlier rule set (`SUPPORT_REGION`, `CONTRADICTION_REGION`, `CITY_SCALE_KM`, `FLAT_ENTROPY`); replace them when the decision tree is built.
@@ -278,10 +278,6 @@ Don't decide these alone; propose options.
 
 - Sensitivity analysis (minimum values, GLOBE country value, weight sharing on/off, external-evidence values): whether and how to report it.
 - Evaluating the AI reviewer (suggestion accuracy, claim bias, wrong observations from the journalist): later, not part of RQ3/RQ4.
-
-**SDSS**
-
-- Distance-decay values for the AI layers (Tobler's first law: near things are more related than distant things). GLOBE: replace the steps (country 0.5, every land neighbour 0.4, rest 0.001) by values that fall smoothly with distance to the predicted country, e.g. 0.5 · exp(−d / L) with the 0.001 floor, so the far side of a large neighbour gets less and a country across a narrow sea gets more. PLONK: a kernel density over the samples instead of one-ring smoothing. Scale L and bandwidth tuned on validation. To build before tuning.
 
 **Other**
 

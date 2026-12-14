@@ -66,9 +66,12 @@ vllm serve "$MODEL_DIR" \
 SERVER_PID=$!
 trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
 
-echo "Waiting for the server (max 10 min)..."
+# Usually ready in ~5 min, but on a busy day the shared file system (NFS) made startup
+# take over 10 min (job 892997: 6 min to import vLLM, then the 15 GB weights). The loop
+# stops as soon as the server answers, so a long limit costs nothing on a fast day.
+echo "Waiting for the server (max 30 min)..."
 READY=0
-for _ in $(seq 1 120); do
+for _ in $(seq 1 360); do
     if curl -sf "http://127.0.0.1:$PORT/health" > /dev/null; then
         READY=1
         break
@@ -80,7 +83,7 @@ for _ in $(seq 1 120); do
     sleep 5
 done
 if [ "$READY" -ne 1 ]; then
-    echo "Server not ready after 10 min; see $OUT_DIR/vllm_server_${SLURM_JOB_ID}.log"
+    echo "Server not ready after 30 min; see $OUT_DIR/vllm_server_${SLURM_JOB_ID}.log"
     exit 1
 fi
 echo "Server ready."
