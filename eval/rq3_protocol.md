@@ -18,11 +18,24 @@ Each image gets results from three sources, all computed from the cached stream 
 
 | Source | Search map | Point prediction |
 |---|---|---|
-| PLONK | the PLONK layer | the first of the 1,000 cached samples |
+| PLONK | the PLONK layer (all 1,000 samples) | two versions, see below |
 | GLOBE | the GLOBE layer | the coordinates of the predicted city (cities500, searched within the predicted country); if the city is not found, the Natural Earth label point of the predicted country |
-| Fused | the fused search map (PLONK + GLOBE, weight 1 each) | the centre of the H3 cell with the highest fused value |
+| Fused | the fused search map (PLONK + GLOBE, weight 1 each) | the top-cell rule, see below |
 
-**Why the first PLONK sample.** In the PLONK paper (Dufour et al., 2024, section 4 and appendix A) the point prediction for the reported results is a single sample with guidance scale 2, without averaging or selection. The cached samples are drawn at guidance scale 2 with a fixed seed, so the first sample is the paper's method and is deterministic. The other 999 samples are used only for the PLONK layer.
+**PLONK point, two versions.**
+
+1. **Paper version**: the first of the 1,000 cached samples. In the PLONK paper (Dufour et al., 2024, section 4 and appendix A) the point prediction for the reported results is a single sample with guidance scale 2, without averaging or selection. The cached samples are drawn at guidance scale 2 with a fixed seed, so the first sample is the paper's method and is deterministic. Used only for comparison with published PLONK results.
+2. **Top-cell version**: the mean of the samples in the highest-valued cell of the PLONK layer. It follows the same rule as the fused point, so the comparison fused vs PLONK measures the effect of adding GLOBE, not of using 1,000 samples instead of one. Used everywhere else in this protocol (sections 4 and 5).
+
+**Fused point: the top-cell rule.** Take the cell with the highest fused value. A res-3 cell is ~110 km across, so its centre alone would add up to ~60 km of error however good the streams are. The point is therefore placed by the most precise prediction inside that cell:
+
+1. GLOBE's predicted city, if it lies in the cell;
+2. otherwise, the mean of the PLONK samples in the cell;
+3. only if neither applies, the cell centre.
+
+A midpoint between the two stream points is not used: two predictions far apart would put it where neither model points.
+
+**Ties.** Under complete disagreement two peaks can score exactly the same: PLONK has no samples near GLOBE's city, and its peak lies outside GLOBE's country and its neighbours (both peaks then score 1 × 0.001). The data then hold nothing to choose between them, so a fixed convention applies: **the fused point follows GLOBE**. Reason: on the independent IM2GPS3K benchmark GLOBE beats RFM-YFCC (the PLONK model used here) at every threshold, e.g. 71.45% vs 61.83% at 750 km (Li et al., 2025, table 2). The number of ties is reported, and tied images are analysed as a separate group (section 5).
 
 A predicted country is the country the point lies in (Natural Earth 1:50m admin 0, `ISO_A2_EH`). For GLOBE this is its own predicted country.
 
@@ -45,30 +58,48 @@ Time and peak GPU memory per image, per stream, taken from the run logs (UR7). R
 
 ## 4. Fused against each stream alone
 
-Fused is compared with PLONK and with GLOBE on the same images, per image: the difference in distance, and the difference in country accuracy, calibration and region area.
+Three steps, each a paired comparison on the same images:
 
-**Uncertainty.** Every reported figure and every difference gets a 95% bootstrap confidence interval: the images are resampled with replacement 10,000 times, within each continent, and the analysis is repeated on each resample. The 2.5th and 97.5th percentiles form the interval. A difference counts as clear when its interval excludes 0.
+1. **Points.** Fused point against the PLONK point (top-cell version) and the GLOBE point.
+   - Distance errors: Wilcoxon signed-rank test (paired, no assumption on the skewed error distribution).
+   - Accuracy at each threshold and country accuracy (correct / incorrect per image): McNemar's test.
+   - Holm–Bonferroni correction over the thresholds.
+2. **Split by country agreement.** Step 1 repeated for images where the streams agree on the country and images where they do not. When they agree, the fused point can beat both; under complete disagreement it follows one stream and cannot.
+3. **Search maps.** Fused map against each single map:
+   - **Calibration**: coverage (share of images with the truth inside the 50% / 90% region) per source, with its bootstrap interval. Calibrated = the nominal level lies inside the interval; interval below = overconfident; above = too cautious. Closer to nominal is better, not higher.
+   - **Sharpness**: region areas compared per image with the Wilcoxon signed-rank test.
+   - Fusion counts as an improvement only if its map is sharper while staying at least as well calibrated.
+
+**Uncertainty.** Every reported figure and every difference gets a 95% bootstrap confidence interval: the images are resampled with replacement 10,000 times, within each continent, and the analysis is repeated on each resample. The 2.5th and 97.5th percentiles form the interval. Significance tests use α = 0.05.
 
 ## 5. Disagreement between PLONK and GLOBE
 
-Two measures, both computed from the point predictions:
+Two measures, both computed from the point predictions (PLONK: top-cell version):
 
 - **Country agreement**: PLONK's predicted country equals GLOBE's (yes / no).
-- **Disagreement distance**: the great-circle distance between the PLONK point and the GLOBE point, in bands: under 200 km, 200–750 km, 750–2,500 km, over 2,500 km.
+- **Disagreement distance**: the great-circle distance between the PLONK point and the GLOBE point.
 
-Analysis:
+Tests whether disagreement is related to error:
 
-1. Fused point accuracy and calibration (section 3), split by country agreement and by distance band.
-2. When the countries disagree: how often PLONK is right, how often GLOBE is right, and how often neither is.
+1. Country agreement × fused country correct: chi-square test, or Fisher's exact test when a cell count is small.
+2. Fused distance errors of agreeing vs disagreeing images: Mann–Whitney U test.
+3. Disagreement distance vs fused distance error: Spearman rank correlation.
+
+Descriptive:
+
+- Fused point accuracy and calibration per disagreement band: under 200 km, 200–750 km, 750–2,500 km, over 2,500 km.
+- When the countries disagree: how often PLONK is right, how often GLOBE is right, and how often neither is.
+- Tied images (section 2) as a separate group.
 
 This also shows what the "stream agreement at the claim" field on each outcome is worth.
 
 ## 6. Comparison with published results
 
-The PLONK and GLOBE papers report results on OSV-5M. Our sample is capped per country and stratified by continent, so it differs from the full test split. Published figures are shown next to ours for orientation only, not as a direct comparison.
+Published results for PLONK and GLOBE are shown next to ours for orientation only, not as a direct comparison: our sample is capped per country and stratified by continent, and some published results are on other benchmarks.
 
 ## Change log
 
 | Date | Change | Reason |
 |---|---|---|
 | 2026-12-09 | Version 1 | – |
+| 2026-12-13 | Section 2: PLONK point in two versions (paper, top-cell); fused point by the top-cell rule instead of the cell centre; ties go to GLOBE. Sections 4–5: significance tests added (Wilcoxon, McNemar, Holm–Bonferroni, chi-square/Fisher, Mann–Whitney, Spearman), step split by country agreement, rule for comparing calibration and sharpness, tied images as a separate group | The cell centre adds up to ~60 km of grid error; one PLONK sample against a fused point built from many samples would not isolate the effect of fusion; ties need a fixed rule, taken from published results rather than tuned; the thesis needs tests, not only intervals. No test output had been looked at. |
