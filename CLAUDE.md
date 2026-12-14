@@ -231,12 +231,15 @@ The parameter hash is computed from the values, not the file, so comments and li
 Every step is logged following W3C PROV:
 
 - Entities: image, clue versions, layers, AI reviewer outputs, outcomes and verdicts.
-- Activities: plonk_run, globe_run, enter_claim (incl. target precision), ai_review (incl. whether the context was provided), message_reviewer (the journalist's free text), accept_suggestion, enter_clue, lookup, add_evidence, dismiss_layer, fuse, propose_candidates (which candidates were shown, which one was checked), evaluate_tree, final_assessment (incl. override reason).
-- Agents: journalist, PLONK, GLOBE, AI reviewer, rule code.
+- Activities: create_case, plonk_run, globe_run, enter_claim (incl. target precision), ai_review (incl. whether the context was provided), message_reviewer (the journalist's free text), accept_suggestion, enter_clue, lookup, add_evidence, correct_evidence (a clue or external evidence item, with a reason), dismiss_layer, fuse, propose_candidates (which candidates were shown, which one was checked), evaluate_tree, final_assessment (incl. override reason).
+- Agents: journalist (prov:Person); PLONK, GLOBE, AI reviewer, rule code (prov:SoftwareAgent). The prompt or parameter set an agent followed is its plan (`hadPlan`), identified by its hash.
+- Relations: used, wasGeneratedBy, wasAssociatedWith, wasDerivedFrom (prov:Revision for a corrected version), wasAttributedTo (an accepted reviewer suggestion: done by the journalist, attributed to the AI reviewer), wasInvalidatedBy (a dismissal).
 
-Per case, `events.jsonl` is append-only: one event per line, each with the hash of the previous line (a hash chain). Nothing is overwritten: a corrected clue is a new version with `wasDerivedFrom` the old one; dismissed evidence stays with status "dismissed". Model versions, prompt hashes, lookup-table hashes and the parameter set are logged, so a case can be re-run with the same outcome.
+Per case, `events.jsonl` is append-only: one event per line, each with the hash of the previous line (a hash chain). Changing, removing or swapping a line breaks the chain from that line on; lines cut off at the end are caught by the event count and last hash stored in the case database. Entity ids carry their version (`clue:3@v2`), and the log refuses to generate an id that already exists. Nothing is overwritten: a corrected clue is a new version with `wasDerivedFrom` the old one; dismissed evidence is invalidated (`wasInvalidatedBy`) and stays in the trail with status "dismissed", and the log refuses to use it again. Model versions, prompt hashes, lookup-table hashes and the parameter set are logged, so a case can be re-run with the same outcome.
 
-Case database: local SQLite, one row per case (id, claim lat/lon (empty without a claim), status, tool outcome, final verdict, timestamps, path to the JSONL). The map view reads it; the JSONL is the source of truth. Optional export to PROV-JSON.
+Case database: local SQLite, one row per case (id, claim lat/lon (empty without a claim), status, tool outcome, final verdict, timestamps, path to the JSONL). The map view reads it; the JSONL is the source of truth.
+
+PROV compliance: `audit/prov.py` exports a case as a PROV-JSON document and checks it against the PROV-CONSTRAINTS rules that apply (typing, uniqueness of generation and invalidation, event ordering, no derivation cycles). The tests also read the export with the independent `prov` package and write it as PROV-N.
 
 ## Hard constraints
 
@@ -264,7 +267,7 @@ Fixed in three protocols under `eval/`:
 
 ## Status
 
-- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling and screening tool (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`), decision tree and outcome record (`sdss/decision_tree.py`, `sdss/outcome.py`).
+- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling and screening tool (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`), decision tree and outcome record (`sdss/decision_tree.py`, `sdss/outcome.py`), audit event log and PROV export (`audit/`).
 - Next: settle the open decisions below, then build one component at a time.
 - Build order: pipeline end to end from the command line → evaluation → interface last.
 - The tool must be ready in early January 2027, for the journalist sessions in mid-January.

@@ -44,5 +44,6 @@ below keep their own licences. Add an entry whenever a new one is used.
 | h3 (Uber H3, Python bindings) | 4.5.1 | Apache-2.0 | the SDSS grid (sdss/grid.py) |
 | pyshp | 3.1.11 | MIT | reading the Natural Earth shapefile (data/prepare_cell_countries.py) |
 | shapely | 2.2.0 | BSD-3-Clause | point → country, splitting off overseas territories (sdss/countries.py); later the confirmed area and evidence shapes; wraps GEOS (LGPL-2.1, shipped as a library inside the wheel) |
+| prov (dev only) | 3.3.1 | MIT | tests: reads the audit trail's PROV-JSON export and writes PROV-N, as an independent check of PROV compliance (tests/test_prov.py) |
 | folium | 1.0.0 | MIT | HTML check maps (sdss/mapview.py); pulls in branca (MIT), jinja2 (BSD-3), requests (Apache-2.0), xyzservices (BSD-3) |
 | pytest | 9.2.0 | MIT | tests (development only) |

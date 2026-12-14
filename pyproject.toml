@@ -11,6 +11,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "prov>=3.3.1",
     "pytest>=9.2.0",
 ]
 
