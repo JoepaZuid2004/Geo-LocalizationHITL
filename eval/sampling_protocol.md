@@ -111,7 +111,9 @@ All accepted images are annotated before any stream output for them is looked at
 
 ## 7. Annotator agreement
 
-A second annotator independently screens 30 images, drawn at random (seeded) from the screened images. Cohen's kappa is reported for the accept/reject decision.
+Screening is done by a single annotator, so inter-annotator agreement is not measured; this is reported as a limitation. Subjectivity is limited by the fixed decision rules (sections 5 and 10): only clues that can be named and checked count, environmental impressions never do, and doubtful cases go to the lower tier.
+
+Optional, only if requested (e.g. by the supervisor): a second annotator independently screens 30 images, drawn at random (seeded) from the screened images, and Cohen's kappa is reported for the accept/reject decision.
 
 ## 8. Claim conditions (wrong-hint check)
 
@@ -136,7 +138,7 @@ Every random draw uses seed 0 with its own random generator, so changing one dra
 | Pool (per country) | 0 |
 | Validation images | 0 |
 | Screening order (per continent) | 0 |
-| Annotator-agreement subset | 0 |
+| Annotator-agreement subset (optional) | 0 |
 | False-claim places | 0 |
 
 ## 10. Quick guide for annotators
@@ -180,3 +182,4 @@ The loop starts from the stream output, so RQ4 depends on RQ3. Images with a che
 | 2026-12-09 | Section 6: `external` clues go to the AI reviewer as observations, not into the SDSS | They have no lookup table, so they cannot become a layer; the reviewer is the only component that can read them. No sampling, screening or annotation rule changed. |
 | 2026-12-13 | Sections 5, 6, 7 and 10: screening is a quick accept/reject decision (about 5 s, no written reasoning); only accepted images are annotated, Tier A and B clues only; kappa for accept/reject only | Screening ~1,500 images at 30 s each with full annotation was more work than needed: acceptance only depends on whether a Tier A or B clue is present, and only the accepted images' clues are used (RQ4 simulation). No sampling or acceptance rule changed. |
 | 2026-12-14 | Section 3.1: overseas territories split off from the country that governs them; fallback for points just outside every polygon | A first draw (no image opened, only counts looked at) showed ~430 images in overseas territories counted as their parent country (e.g. 84 French Guiana and 130 Christmas Island images as FR and AU), which puts them on the wrong continent and makes correct clues (+594) exclude the true country; 594 coastal points lay further than 10 km from any 1:50m polygon. That draw was discarded and redone with this rule. |
+| 2026-12-14 | Section 7: the second annotator and Cohen's kappa become optional (only if requested); single-annotator screening is reported as a limitation | No second annotator is available. No sampling, screening or acceptance rule changed; screening was complete and no stream output for the test images had been looked at. |
