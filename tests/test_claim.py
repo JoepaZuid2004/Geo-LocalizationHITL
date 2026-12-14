@@ -5,10 +5,11 @@ from shapely.geometry import MultiPolygon, Point, box
 
 from lookups.places import Place
 from lookups.regions import Region
-from sdss.claim import (circle, claim_from_country, claim_from_place, claim_from_point,
+from sdss.claim import (claim_from_country, claim_from_place, claim_from_point,
                         claim_from_region, distance_to_claim_km)
 from sdss.countries import CountryShapes
 from sdss.grid import distance_km
+from sdss.shapes import circle
 
 # box(min_lon, min_lat, max_lon, max_lat)
 COUNTRIES = CountryShapes([("UA", box(22, 44, 40, 52)), ("GF", box(-55, 2, -51, 6)),

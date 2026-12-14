@@ -33,6 +33,12 @@ GLOBE_NEIGHBOUR_VALUE = 0.4
 # cell, because 1,000 samples over ~41,000 cells leave gaps next to clusters.
 PLONK_NEIGHBOUR_WEIGHT = 0.5
 
+# External evidence, by strength: the value outside a location match or supporting
+# region, and inside an area ruled out. Strong = MIN_VALUE: one piece of evidence can
+# make a cell at most 20x less likely on the search map, like one clue. (Strong evidence
+# also cuts the confirmed area exactly; that is a hard limit, separate from these values.)
+EVIDENCE_VALUE = {"weak": 0.5, "moderate": 0.2, "strong": 0.05}
+
 # Claim area: a claimed point or place becomes a circle with this radius (km).
 CLAIM_RADIUS_KM = 20.0
 # C2: a confirmed area counts as Outside the claim only if it lies further than this

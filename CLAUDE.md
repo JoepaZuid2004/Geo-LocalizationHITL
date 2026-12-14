@@ -63,7 +63,7 @@ The decision tree decides when the loop has reached an outcome. It runs every ti
 Definitions:
 
 - **Confirmed evidence**: the human evidence the journalist has added or accepted (see [Evidence](#evidence)). The AI layers and AI suggestions the journalist has not accepted are never confirmed evidence.
-- **Confirmed area**: the area where all confirmed evidence overlaps, as exact geometry: in the countries compatible with every clue (weak countries count as compatible), inside every strong location match, outside every strong ruled-out area. Weak and moderate external evidence only shapes the search map: the confirmed area is a hard cut-off, so evidence the journalist is unsure about doesn't make it smaller. Place-name clues stay a factor layer and don't confirm an area, because signs mislead ("London Road" in Leeds).
+- **Confirmed area**: the area where all confirmed evidence overlaps, as exact geometry: in the countries compatible with every clue (weak countries count as compatible), inside every strong location match, outside every strong ruled-out area. Weak and moderate external evidence, and supporting regions of any strength ("probably somewhere in here"), only shape the search map: the confirmed area is a hard cut-off, so evidence the journalist is unsure about doesn't make it smaller. Place-name clues stay a factor layer and don't confirm an area, because signs mislead ("London Road" in Leeds).
 - **C1** applies when the confirmed area is empty: the confirmed evidence cannot all be true.
 - **C2** compares the confirmed area with the claim area: *Within* if it lies inside the claim area, *Outside* if it doesn't touch the claim area plus the near-claim margin (20 km), *Possibly* otherwise. A match just outside the claim radius is therefore Possibly, not Contradicted.
 - **C3** compares the confirmed area with the target precision set at the start. Levels: *country* (the confirmed area lies within one country), *region* / *city* / *exact spot* (its largest distance across is at most 200 / 25 / 1 km). Size doesn't work at country level: Russia and Luxembourg are both one country.
@@ -173,7 +173,7 @@ The journalist can dismiss any layer (PLONK, GLOBE, a clue, an external evidence
 
 ## SDSS
 
-**Grid.** H3 (local library, no API), one resolution for the whole world: res 3 (~41,000 cells, ~110 km across; res 4 to be tested on validation). One resolution because mixed resolutions make fusion and the 50% / 90% regions unfair between cell sizes. A cell can belong to several countries (border cells); every country gets at least the cell it lies in. Distances around the claim (claim radius, near-claim margin) are exact distances in km, not finer cells.
+**Grid.** H3 (local library, no API), one resolution for the whole world: res 3 (~41,000 cells, ~110 km across; res 4 to be tested on validation). One resolution because mixed resolutions make fusion and the 50% / 90% regions unfair between cell sizes. A cell can belong to several countries (border cells); every country gets at least the cell it lies in. Distances around the claim (claim radius, near-claim margin) are exact distances in km, not finer cells. Below cell size, precision comes from exact geometry, not from finer cells: the confirmed area and the evidence shapes are exact, and the map draws them as outlines on top of the cells when zoomed in. Finer cells for the AI layers would show a precision PLONK and GLOBE do not have.
 
 **Layer values.** Factors are divided by their maximum (best cell = 1). Every layer has a minimum value, so no single layer makes a cell impossible:
 
@@ -181,7 +181,7 @@ The journalist can dismiss any layer (PLONK, GLOBE, a clue, an external evidence
 - AI layers (PLONK; GLOBE's rest of the world): minimum 0.001, because that minimum applies to ~40,000 cells at once: with 0.05, the cells where the AI sees nothing held 80–90% of the fused total and every region became the whole world. Tune on validation for calibration (truth inside the 90% region for ~90% of images, inside the 50% region for ~50%).
 - PLONK layer: samples counted per cell, smoothed over neighbouring cells, divided by the maximum.
 - GLOBE layer: the cell with the predicted city (cities500, searched within the predicted country) = 1, rest of the predicted country = 0.5, bordering countries (GeoNames neighbours; the pilot's errors were mostly neighbouring countries) = 0.4, rest of the world = 0.001. City not found → country part only.
-- External evidence: location match / supporting region: inside the drawn area = 1, outside = 0.5 / 0.2 / 0.05 for weak / moderate / strong. Area ruled out: inside = 0.5 / 0.2 / 0.05, outside = 1.
+- External evidence (asymmetric, so a shape small compared with a cell never pushes the true location down): location match / supporting region: every cell the drawn shape touches = 1, all other cells = 0.5 / 0.2 / 0.05 for weak / moderate / strong (a Street View point covers almost none of its cell, yet that cell is where it points). Area ruled out: a cell gets 0.5 / 0.2 / 0.05 to the power f, with f the fraction of the cell the shape covers (ruling out one town barely changes its cell; the power equals giving the layer weight f there); untouched cells = 1. A point is drawn as a circle with a radius the journalist gives.
 
 **Weights.** Every independent source has weight 1 (PLONK, GLOBE, each clue object, each external evidence item); clues from the same object share their weight (1 / number of clues). Weights only affect the search map (regions, candidates); outcomes never depend on chosen weights.
 
@@ -258,7 +258,7 @@ Fixed in three protocols under `eval/`:
 
 ## Status
 
-- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling and screening tool (`eval/`), claim area (`sdss/claim.py`).
+- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling and screening tool (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`).
 - Next: settle the open decisions below, then build one component at a time.
 - Build order: pipeline end to end from the command line → evaluation → interface last.
 - The tool must be ready in early January 2027, for the journalist sessions in mid-January.
@@ -279,9 +279,12 @@ Don't decide these alone; propose options.
 - Sensitivity analysis (minimum values, GLOBE country value, weight sharing on/off, external-evidence values): whether and how to report it.
 - Evaluating the AI reviewer (suggestion accuracy, claim bias, wrong observations from the journalist): later, not part of RQ3/RQ4.
 
+**SDSS**
+
+- Distance-decay values for the AI layers (Tobler's first law: near things are more related than distant things). GLOBE: replace the steps (country 0.5, every land neighbour 0.4, rest 0.001) by values that fall smoothly with distance to the predicted country, e.g. 0.5 · exp(−d / L) with the 0.001 floor, so the far side of a large neighbour gets less and a country across a narrow sea gets more. PLONK: a kernel density over the samples instead of one-ring smoothing. Scale L and bandwidth tuned on validation. To build before tuning.
+
 **Other**
 
-- Drawn geometry → cells: res-3 cells are ~110 km, while a Street View match is a point and a ruled-out area may be one town. E.g. a cell is inside if its centre is inside the shape, or values are scaled by the covered fraction; below cell size, narrowing only happens through the exact geometry.
 - Interface details (keep simple, e.g. Streamlit + map; built last).
 
 ## Working with Claude Code

@@ -1,7 +1,8 @@
 """Evidence layers: every source becomes a value per H3 cell, between a minimum and 1.
 
 Clue layers use MIN_VALUE; the AI layers use the much lower PLONK_MIN_VALUE and
-GLOBE_MIN_VALUE (see sdss/parameters.py for why).
+GLOBE_MIN_VALUE (see sdss/parameters.py for why); external evidence uses
+EVIDENCE_VALUE by strength (lowest = MIN_VALUE).
 
 A layer covers all cells of the grid. Values come from sdss/parameters.py. A source that
 says nothing (GLOBE gave no country, a clue without a lookup match) gives no layer at
@@ -10,10 +11,15 @@ all, so it stays neutral instead of pulling cells down.
 
 from dataclasses import dataclass, field
 
+import h3
+from shapely.geometry import MultiPolygon, Polygon
+
+from clues.evidence import ExternalEvidence
 from lookups.clues import CountryConstraint
 from lookups.places import Gazetteer
 from sdss import parameters as p
-from sdss.grid import CellCountries, cell_of, neighbours
+from sdss.grid import RESOLUTION, CellCountries, cell_of, cell_polygon, neighbours
+from sdss.shapes import wrap_antimeridian
 
 
 @dataclass(frozen=True)
@@ -106,3 +112,56 @@ def clue_layer(name: str, constraint: CountryConstraint | None, cells: list[str]
                "compatible": sorted(constraint.compatible), "weak": sorted(constraint.weak),
                "identifying": constraint.identifying, "source": constraint.source}
     return Layer(name, values, details)
+
+
+def cell_coverage(geometry) -> dict[str, float]:
+    """The cells a shape touches, with the fraction of each cell it covers (0..1).
+
+    Fractions are computed in degrees. That is not true area, but it is a ratio within one
+    ~110 km cell, where the stretching of degrees is nearly the same everywhere, so the
+    ratio is accurate enough (and no map projection library is needed).
+    """
+    polygons = list(geometry.geoms) if isinstance(geometry, MultiPolygon) else [geometry]
+    touched = set()
+    for polygon in polygons:
+        shape = h3.geo_to_h3shape(polygon.__geo_interface__)
+        touched.update(h3.h3shape_to_cells_experimental(shape, RESOLUTION, contain="overlap"))
+        # A shape much smaller than a cell can be missed by h3; its own cell always counts.
+        inside = polygon.representative_point()
+        touched.add(cell_of(inside.y, inside.x))
+    coverage = {}
+    for cell in touched:
+        # cell_polygon() shifts cells on the ±180° meridian for drawing; cut them back.
+        outline = wrap_antimeridian(Polygon(cell_polygon(cell)))
+        if outline.area == 0:  # a polar cell collapses in lon/lat: treat it as covered
+            coverage[cell] = 1.0
+        else:
+            coverage[cell] = min(1.0, outline.intersection(geometry).area / outline.area)
+    return coverage
+
+
+def external_layer(evidence: ExternalEvidence, cells: list[str]) -> Layer:
+    """External evidence on the grid, with an asymmetric rule that never pushes the true
+    location down because a shape is small compared with a cell:
+
+    - location match / supporting region: every cell the shape touches = 1, all other
+      cells = EVIDENCE_VALUE[strength]. A Street View point covers almost none of its
+      cell, yet that cell is exactly where the evidence points.
+    - area ruled out: a cell gets EVIDENCE_VALUE[strength] ** f, with f the fraction of
+      the cell the shape covers: a fully covered cell gets the full value, a cell one town
+      covers 3% of stays almost 1, since ruling out a town says little about the rest
+      of its cell. The power fits log-linear pooling: it is the same as giving this
+      layer weight f in that cell.
+    """
+    if evidence.status != "active":
+        raise ValueError(f"evidence {evidence.id} is {evidence.status}; it gives no layer")
+    value = p.EVIDENCE_VALUE[evidence.strength]
+    coverage = cell_coverage(evidence.geometry)
+    if evidence.kind == "area_ruled_out":
+        values = {cell: value ** coverage.get(cell, 0.0) for cell in cells}
+    else:
+        values = {cell: 1.0 if cell in coverage else value for cell in cells}
+    details = {"evidence_id": evidence.id, "version": evidence.version, "kind": evidence.kind,
+               "strength": evidence.strength, "source": evidence.source,
+               "from_reviewer": evidence.from_reviewer, "cells_touched": len(coverage)}
+    return Layer(f"evidence:{evidence.id}", values, details)
