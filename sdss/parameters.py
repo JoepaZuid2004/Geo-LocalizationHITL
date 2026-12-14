@@ -8,6 +8,9 @@ Within one layer only the ratios between values matter: log-linear pooling resca
 fused surface at the end, so multiplying a whole layer by a constant changes nothing.
 """
 
+import hashlib
+import json
+
 # Lowest value of a clue layer: one clue can make a cell at most 20x less likely,
 # never impossible (so one wrong clue cannot rule out the true location).
 MIN_VALUE = 0.05
@@ -49,8 +52,22 @@ CLAIM_RADIUS_KM = 20.0
 # not called a contradiction.
 NEAR_CLAIM_MARGIN_KM = 20.0
 
-# Decision tree (earlier rule set; replaced when the decision tree is built).
-CONTRADICTION_REGION = 0.90  # R6
-SUPPORT_REGION = 0.50        # R8
-CITY_SCALE_KM = 20.0         # R9
-FLAT_ENTROPY = 0.9           # R5: normalised entropy above this = flat surface
+# Regions of the search map: the smallest sets of most likely cells holding 50% and 90%
+# of the fused total. Used for the map, the candidates and the claim's position; never
+# for an outcome.
+INNER_REGION = 0.50
+OUTER_REGION = 0.90
+
+# C3 target precision: the largest distance across the confirmed area (km) per level.
+# The "country" level is not a size: the confirmed area must lie within one country.
+PRECISION_KM = {"region": 200.0, "city": 25.0, "exact_spot": 1.0}
+
+
+def parameter_hash() -> str:
+    """SHA-256 of all parameter values (the UPPER_CASE names in this module).
+
+    Hashing the values instead of the file means a comment or line-ending change
+    (Windows vs the HPC) does not change the hash; a changed value always does.
+    """
+    values = {name: value for name, value in globals().items() if name.isupper()}
+    return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()

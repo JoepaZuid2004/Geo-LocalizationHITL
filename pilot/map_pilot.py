@@ -94,11 +94,11 @@ def main() -> int:
             "globe_city_km": round(distance_km(truth_lat, truth_lon, city["lat"], city["lon"]))
                              if city else "",
             "truth_level": round(level, 3),
-            "in_50": level < p.SUPPORT_REGION,
-            "in_90": level < p.CONTRADICTION_REGION,
+            "in_50": level < p.INNER_REGION,
+            "in_90": level < p.OUTER_REGION,
             "entropy": round(surface.entropy, 3),
-            "cells_50": len(surface.region(p.SUPPORT_REGION)),
-            "cells_90": len(surface.region(p.CONTRADICTION_REGION)),
+            "cells_50": len(surface.region(p.INNER_REGION)),
+            "cells_90": len(surface.region(p.OUTER_REGION)),
             "plonk_at_truth": round(at_truth["plonk"], 3),
             "globe_at_truth": round(at_truth["globe"], 3) if "globe" in at_truth else "",
         })

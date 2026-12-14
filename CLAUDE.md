@@ -57,7 +57,8 @@ The decision tree decides when the loop has reached an outcome. It runs every ti
 - **C3 – Detection: is the image located as precisely as the journalist needs?** Yes → **Located**: the target precision is reached. No → C4.
 - **C4 – Anything left to check?** The journalist decides. Yes → back to the loop. No, or the journalist stops → **Inconclusive**, with a reason:
   - *Insufficient*: nothing confirmed yet.
-  - *Consistent*: the confirmed area overlaps the claim.
+  - *Consistent*: the confirmed area overlaps the claim (or lies within the near-claim margin).
+  - *Imprecise*: something is confirmed, but not as precisely as the target (and the claim, if any, is decided or absent). The database entry then states the precision that was reached.
   - *Conflicting*: C1 is still unresolved.
 
 Definitions:
@@ -65,10 +66,10 @@ Definitions:
 - **Confirmed evidence**: the human evidence the journalist has added or accepted (see [Evidence](#evidence)). The AI layers and AI suggestions the journalist has not accepted are never confirmed evidence.
 - **Confirmed area**: the area where all confirmed evidence overlaps, as exact geometry: in the countries compatible with every clue (weak countries count as compatible), inside every strong location match, outside every strong ruled-out area. Weak and moderate external evidence, and supporting regions of any strength ("probably somewhere in here"), only shape the search map: the confirmed area is a hard cut-off, so evidence the journalist is unsure about doesn't make it smaller. Place-name clues stay a factor layer and don't confirm an area, because signs mislead ("London Road" in Leeds).
 - **C1** applies when the confirmed area is empty: the confirmed evidence cannot all be true.
-- **C2** compares the confirmed area with the claim area: *Within* if it lies inside the claim area, *Outside* if it doesn't touch the claim area plus the near-claim margin (20 km), *Possibly* otherwise. A match just outside the claim radius is therefore Possibly, not Contradicted.
+- **C2** compares the confirmed area with the claim area: *Within* if it lies inside the claim area, *Outside* if it doesn't touch the claim area plus the near-claim margin (20 km), *Possibly* otherwise. A match just outside the claim radius is therefore Possibly, not Contradicted. The margin applies only to point and place claims, whose edge is a chosen radius; region and country claims have real borders, so there *Outside* means no area in common (evidence in a neighbouring country contradicts a country claim, even though the two touch).
 - **C3** compares the confirmed area with the target precision set at the start. Levels: *country* (the confirmed area lies within one country), *region* / *city* / *exact spot* (its largest distance across is at most 200 / 25 / 1 km). Size doesn't work at country level: Russia and Luxembourg are both one country.
 
-The outcome has two parts, the location conclusion and the claim verdict. When C2 decides the claim, the loop can still go on to locate the image. When C2 = Possibly and C3 = Yes, the claim is no longer just "possibly": the located area is compared with the claim again, so *Located* also gives a claim verdict.
+The outcome has two parts, the location conclusion and the claim verdict. When C2 decides the claim, the loop can still go on to locate the image. When C2 = Possibly and C3 = Yes, the claim is no longer just "possibly": the located area is compared with the claim again, so *Located* also gives a claim verdict: a located area is small, so a point inside it decides (inside the claim area → Supported, beyond the near-claim margin → Contradicted, else it stays Possibly).
 
 Principles:
 
@@ -77,7 +78,7 @@ Principles:
 - The claim never enters the search map; it is only compared with the confirmed area in C2. Detection and verification use the same map, and the claim cannot steer the search.
 - *Inconclusive* is a valid outcome.
 
-Attached to every outcome as information, never decisive: the claim's position on the search map (inside the 50% region / inside the 90% region / outside) and stream agreement at the claim (both / one / neither of PLONK and GLOBE point there). Every outcome stores its reason, the rule that applied, the evidence used, these information fields, the layer values at the claim and the parameter hash.
+Attached to every outcome as information, never decisive: the claim's position on the search map (inside the 50% region / inside the 90% region / outside) and stream agreement at the claim (both / one / neither of PLONK and GLOBE predict the claimed country; the same country agreement RQ3 analyses. A stream's own 90% region can't be used: its ~41,000 cells at the minimum value hold most of its total, so that region is nearly the whole world). Every outcome stores its reason, the rule that applied, the evidence used, these information fields, the layer values at the claim and the parameter hash.
 
 ## AI models
 
@@ -108,8 +109,11 @@ The AI model inside the loop. It never decides.
 
 - **Task** (the gist of its prompt): point out any evidence the first GLOBE output may have overlooked, summarise everything known so far, and suggest possible next steps for the journalist, passing on the fixed check requests from the top candidates. Suggestions are free-form, not limited to the clue types.
 - **Input**: the image plus a text summary of the model outputs, the candidates, the check requests and the evidence so far. Never the claim. The context only if the journalist chooses to provide it, as an extra source; that choice is logged. The journalist's free-text messages to the reviewer, each logged; whatever they contain (including a hint about the location) reaches the reviewer only through the journalist.
-- **Suggested area**: the reviewer names the area it suggests to check on an explicit line ("Area to check: {place}, {country}"). It is geocoded locally with the same resolver as the claim (GeoNames), so suggestions can be shown on the map and evaluated (distance to the truth and to a claim). A suggestion that cannot be geocoded is logged as "no area".
-- **From suggestion to evidence**: a suggestion counts only when the journalist accepts it. It then becomes human evidence like any other, logged as "suggested by the AI reviewer, accepted by the journalist".
+- **Output**: fixed sections: what is known so far; what may have been overlooked; suggested evidence items; the next check; its current best guess. The best guess is shown as a hint only and never fused: the reviewer sees the search map, so fusing its guess would count the same information twice and make the map depend on a language model.
+- **Suggested evidence items**: each item has a type (location match / area ruled out / supporting region), a place, region or country name, a strength (default weak; the reviewer never suggests strong, only the journalist can set that), the visible feature it rests on, and a check that would confirm it. This is how the reviewer moves candidates: e.g. the journalist rules out Munich on architecture, the reviewer suggests ruling out Bavaria and Baden-Württemberg (weak) because that architecture is typical for both, and once accepted Stuttgart drops on the map too. The reviewer never reorders candidates itself.
+- **Suggested area**: the reviewer names the area it suggests to check on an explicit line ("Area to check: {place}, {country}"); it may lie outside the top candidates. Names are resolved locally with the same resolver as the claim (GeoNames places, Natural Earth regions and countries), so suggestions can be shown on the map and evaluated (distance to the truth and to a claim). A suggested area can be turned into a supporting region by the journalist. A name that cannot be resolved is logged as "no area".
+- **From suggestion to evidence**: a suggestion counts only when the journalist accepts it (possibly edited, e.g. a different strength). It then becomes human evidence like any other, logged as "suggested by the AI reviewer, accepted by the journalist". Requiring the visible feature and a check per item is a guard against invented clues and automation bias.
+- **In the evaluation**: the reviewer is part of the tool and is studied by observing the journalists in the sessions; the simulated journalist of RQ4 does not use it.
 - **Model**: `GLOBE-Qwen2.5VL-7B` with its own review prompt (versioned in `prompts/`). If GLOBE's fine-tuning turns out to have narrowed it to location prediction only (for example, it ignores the review instructions), switch to its base model `Qwen2.5-VL-7B-Instruct`: same architecture, licence and vLLM setup. To be decided later with a small test on the pilot images.
 - **Settings**: fixed (temperature 0, seed 0), on an A40, model version and prompt hash logged with every call.
 - **Where it runs**: the streams run as HPC batch jobs, but the loop needs answers within a session. During the journalist sessions the reviewer (and the streams, for new images) runs on a rented A40 GPU, the same GPU type as in the evaluation.
@@ -218,8 +222,9 @@ All parameters live in `sdss/parameters.py`; its hash is logged with every outco
 | GLOBE distance decay (outside the predicted country) | 500 km |
 | PLONK kernel bandwidth | 100 km |
 | External evidence outside (match) / inside (ruled out) | 0.5 / 0.2 / 0.05 for weak / moderate / strong |
+| Target precision (C3): region / city / exact spot | 200 / 25 / 1 km across |
 
-`sdss/parameters.py` still contains parameters of an earlier rule set (`SUPPORT_REGION`, `CONTRADICTION_REGION`, `CITY_SCALE_KM`, `FLAT_ENTROPY`); replace them when the decision tree is built.
+The parameter hash is computed from the values, not the file, so comments and line endings don't change it.
 
 ## Audit trail and cases
 
@@ -254,11 +259,12 @@ Fixed in three protocols under `eval/`:
 - Tune on validation only; fix all parameters before the single test run. Anything about claims is written down before any tuning on validation.
 - Run the AI streams once per image and cache the outputs; evaluation variants only re-run fusion and the decision tree.
 - OSV-5M's `drive_side` column is unreliable (GB and UY both 0); use `driving_side.json` instead.
+- Stream agreement at the claim (country agreement) is only information: validate what it is worth (RQ3 §5) before the interface shows it to journalists.
 - Limitation to report: OSV-5M images are low-resolution dashcam photos with little text, unlike most images journalists verify.
 
 ## Status
 
-- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling and screening tool (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`).
+- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling and screening tool (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`), decision tree and outcome record (`sdss/decision_tree.py`, `sdss/outcome.py`).
 - Next: settle the open decisions below, then build one component at a time.
 - Build order: pipeline end to end from the command line → evaluation → interface last.
 - The tool must be ready in early January 2027, for the journalist sessions in mid-January.
@@ -269,7 +275,6 @@ Don't decide these alone; propose options.
 
 **AI reviewer**
 
-- Output format (free text or sections, beyond the fixed "Area to check" line) and how an accepted suggestion is turned into an evidence item.
 - GLOBE or `Qwen2.5-VL-7B-Instruct` (small test on the pilot images, later).
 - Which rental provider (EU, no data retention) and how the image reaches it.
 - The number of candidates N shown per round.

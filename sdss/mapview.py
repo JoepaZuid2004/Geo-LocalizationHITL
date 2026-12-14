@@ -76,9 +76,9 @@ def make_map(layers: list[Layer], surface: Surface,
     top = max(surface.probabilities.values())
     relative = {cell: prob / top for cell, prob in surface.probabilities.items()}
     _add_cells(fmap, "fused (relative to best cell)", relative, COLOURS["fused"], 0.01, show=True)
-    _add_region(fmap, f"{p.SUPPORT_REGION:.0%} region", surface.region(p.SUPPORT_REGION), None)
-    _add_region(fmap, f"{p.CONTRADICTION_REGION:.0%} region",
-                surface.region(p.CONTRADICTION_REGION), "6 6")
+    _add_region(fmap, f"{p.INNER_REGION:.0%} region", surface.region(p.INNER_REGION), None)
+    _add_region(fmap, f"{p.OUTER_REGION:.0%} region",
+                surface.region(p.OUTER_REGION), "6 6")
 
     for lat, lon, label, colour in markers:
         folium.Marker([lat, lon], tooltip=label, icon=folium.Icon(color=colour)).add_to(fmap)
