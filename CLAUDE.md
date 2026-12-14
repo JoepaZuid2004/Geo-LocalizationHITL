@@ -237,7 +237,7 @@ Every step is logged following W3C PROV:
 
 Per case, `events.jsonl` is append-only: one event per line, each with the hash of the previous line (a hash chain). Changing, removing or swapping a line breaks the chain from that line on; lines cut off at the end are caught by the event count and last hash stored in the case database. Entity ids carry their version (`clue:3@v2`), and the log refuses to generate an id that already exists. Nothing is overwritten: a corrected clue is a new version with `wasDerivedFrom` the old one; dismissed evidence is invalidated (`wasInvalidatedBy`) and stays in the trail with status "dismissed", and the log refuses to use it again. Model versions, prompt hashes, lookup-table hashes and the parameter set are logged, so a case can be re-run with the same outcome.
 
-Case database: local SQLite, one row per case (id, claim lat/lon (empty without a claim), status, tool outcome, final verdict, timestamps, path to the JSONL). The map view reads it; the JSONL is the source of truth.
+Case database: local SQLite (`cases/database.py`), one row per case: id, target precision, claim (kind, label, one point for the map; empty without a claim), status (open / outcome / closed), the tool's outcome (location, claim verdict, reason), the journalist's final verdict (same two parts; an override reason when it differs), timestamps, the path to the JSONL and the log's head (event count, last hash). The map view reads it; the JSONL is the source of truth.
 
 PROV compliance: `audit/prov.py` exports a case as a PROV-JSON document and checks it against the PROV-CONSTRAINTS rules that apply (typing, uniqueness of generation and invalidation, event ordering, no derivation cycles). The tests also read the export with the independent `prov` package and write it as PROV-N.
 
@@ -250,7 +250,7 @@ PROV compliance: `audit/prov.py` exports a case as a PROV-JSON document and chec
 - **Deterministic:** outcomes come from code, never from a language model. Inference uses fixed seeds and settings.
 - **The human has the final say:** the tool never finalises a verdict; all AI output can be overridden or ignored. *Inconclusive* is a valid outcome.
 - **Traceable:** every outcome links back to its evidence via the audit trail.
-- **Sensitive data stays out of the repo:** case images, claims, sources and the case database live outside the repo (path in `config.local.yaml`, gitignored). Tests use public or synthetic data only.
+- **Sensitive data stays out of the repo:** case images, claims, sources and the case database live outside the repo (path in `config.local.toml`, gitignored). Tests use public or synthetic data only.
 
 ## Evaluation
 
@@ -267,7 +267,7 @@ Fixed in three protocols under `eval/`:
 
 ## Status
 
-- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling and screening tool (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`), decision tree and outcome record (`sdss/decision_tree.py`, `sdss/outcome.py`), audit event log and PROV export (`audit/`).
+- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling and screening tool (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`), decision tree and outcome record (`sdss/decision_tree.py`, `sdss/outcome.py`), audit event log and PROV export (`audit/`), case database (`cases/`).
 - Next: settle the open decisions below, then build one component at a time.
 - Build order: pipeline end to end from the command line → evaluation → interface last.
 - The tool must be ready in early January 2027, for the journalist sessions in mid-January.
@@ -288,6 +288,8 @@ Don't decide these alone; propose options.
 - Evaluating the AI reviewer (suggestion accuracy, claim bias, wrong observations from the journalist): later, not part of RQ3/RQ4.
 
 **Other**
+
+- The fixed list of override reasons for the final verdict (proposal: other evidence, tool evidence wrong, precision insufficient, source context, other); until then any reason code is accepted.
 
 - Interface details (keep simple, e.g. Streamlit + map; built last).
 
