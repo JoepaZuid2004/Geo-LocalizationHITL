@@ -258,7 +258,7 @@ Fixed in three protocols under `eval/`:
 
 ## Status
 
-- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view.
+- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling and screening tool (`eval/`), claim area (`sdss/claim.py`).
 - Next: settle the open decisions below, then build one component at a time.
 - Build order: pipeline end to end from the command line → evaluation → interface last.
 - The tool must be ready in early January 2027, for the journalist sessions in mid-January.

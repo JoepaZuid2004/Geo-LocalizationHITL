@@ -26,7 +26,7 @@ from pathlib import Path
 import shapefile  # the pyshp package
 from shapely import STRtree
 from shapely.geometry import MultiPolygon, Point, shape
-from shapely.ops import nearest_points
+from shapely.ops import nearest_points, unary_union
 
 from lookups.places import read_place_points
 from sdss.grid import distance_km
@@ -86,6 +86,11 @@ class CountryShapes:
         self.geometries = [geometry for _, geometry in self.countries]
         self.tree = STRtree(self.geometries)
         self.sha256 = sha256
+
+    def geometry_of(self, iso: str):
+        """All polygons of one country as one geometry, or None if the code is unknown."""
+        parts = [geometry for code, geometry in self.countries if code == iso]
+        return unary_union(parts) if parts else None
 
     def country_at(self, lat: float, lon: float,
                    max_km: float = NEAREST_MAX_KM) -> CountryMatch | None:

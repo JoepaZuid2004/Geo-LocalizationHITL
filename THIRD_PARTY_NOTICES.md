@@ -27,6 +27,7 @@ below keep their own licences. Add an entry whenever a new one is used.
 | GeoNames cities500 | CC BY 4.0, © GeoNames | https://download.geonames.org/export/dump/ | GLOBE's predicted city, place-name clues, geocoding claims (data/geonames/, not in the repo) |
 | GeoINT lookup tables (marouane53), commit 7328e53 | countries.json: CC BY 4.0 + CC BY-SA 4.0; text_signals.json: MIT | https://github.com/marouane53/GeoINT | clue → countries (data/geoint/) |
 | Natural Earth 1:50m Admin 0 – Countries | public domain | https://www.naturalearthdata.com | country polygons (data/naturalearth/, not in the repo); derived table H3 cell → countries in data/h3/ (made by data/prepare_cell_countries.py, with overseas territories split off using GeoNames cities500) |
+| Natural Earth 1:10m Admin 1 – States, Provinces, v5.1.1 | public domain | https://www.naturalearthdata.com | region polygons and names for region-scale claims (data/naturalearth/, not in the repo; lookups/regions.py) |
 
 ## Online services (allowed: basemap tiles only)
 

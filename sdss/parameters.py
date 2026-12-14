@@ -33,7 +33,14 @@ GLOBE_NEIGHBOUR_VALUE = 0.4
 # cell, because 1,000 samples over ~41,000 cells leave gaps next to clusters.
 PLONK_NEIGHBOUR_WEIGHT = 0.5
 
-# Decision tree.
+# Claim area: a claimed point or place becomes a circle with this radius (km).
+CLAIM_RADIUS_KM = 20.0
+# C2: a confirmed area counts as Outside the claim only if it lies further than this
+# from the claim area (km); closer is Possibly, so a match just outside the radius is
+# not called a contradiction.
+NEAR_CLAIM_MARGIN_KM = 20.0
+
+# Decision tree (earlier rule set; replaced when the decision tree is built).
 CONTRADICTION_REGION = 0.90  # R6
 SUPPORT_REGION = 0.50        # R8
 CITY_SCALE_KM = 20.0         # R9

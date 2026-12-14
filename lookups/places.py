@@ -65,6 +65,7 @@ class Gazetteer:
             country = line.split("\t", 9)[8]
             self._lines.setdefault(country, []).append(line)
         self._index: dict[str, dict[str, list[Place]]] = {}
+        self._text: dict[str, str] | None = None  # country -> all its lines, normalised
 
     def _country_index(self, country: str) -> dict[str, list[Place]]:
         if country not in self._index:
@@ -88,3 +89,25 @@ class Gazetteer:
         # Ties on population go to the lowest GeoNames id, so the answer never depends
         # on the order of the file.
         return max(matches, key=lambda place: (place.population, -place.geonameid))
+
+    def find_all(self, name: str, country: str | None = None) -> list[Place]:
+        """Every place called `name`, in one country or (country None) worldwide.
+
+        Most inhabitants first, then lowest GeoNames id. For a claim: the journalist
+        picks one of these.
+        """
+        key = normalise_place_name(name)
+        if not key:
+            return []
+        if country:
+            countries = [country]
+        else:
+            # Building every country's name index would be slow, so first find the
+            # countries whose text contains the name at all; only those get an index.
+            if self._text is None:
+                self._text = {c: normalise_place_name("\n".join(lines))
+                              for c, lines in self._lines.items()}
+            countries = sorted(c for c, text in self._text.items() if key in text)
+        matches = {place.geonameid: place for c in countries
+                   for place in self._country_index(c).get(key, [])}
+        return sorted(matches.values(), key=lambda place: (-place.population, place.geonameid))
