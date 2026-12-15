@@ -267,7 +267,7 @@ Fixed in three protocols under `eval/`:
 
 ## Status
 
-- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling and screening tool (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`), decision tree and outcome record (`sdss/decision_tree.py`, `sdss/outcome.py`), audit event log and PROV export (`audit/`), case database and the case session that links all parts from the command line (`cases/`, run with `uv run python -m cases.run_case CASE.json`).
+- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling, screening and annotation tools (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`), decision tree and outcome record (`sdss/decision_tree.py`, `sdss/outcome.py`), audit event log and PROV export (`audit/`), case database and the case session that links all parts from the command line (`cases/`, run with `uv run python -m cases.run_case CASE.json`).
 - Next: settle the open decisions below, then build one component at a time.
 - Build order: pipeline end to end from the command line → evaluation → interface last.
 - The tool must be ready in early January 2027, for the journalist sessions in mid-January.

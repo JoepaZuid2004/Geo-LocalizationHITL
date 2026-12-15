@@ -103,9 +103,13 @@ Annotation is a separate step after screening and covers only the accepted image
 | `text` | the literal text, if there is any |
 | `legibility` | clear or partly legible |
 | `route` | `lookup` for script, driving side, phone code, country name and place name; `external` for everything else; these have no lookup table and reach the system only as the journalist's observations to the AI reviewer (text, plus a crop of the box if there is one) |
-| `box` | an optional region on the image |
+| `box` | not recorded: boxes are for the audit trail and the AI reviewer, and the RQ4 simulation uses neither |
 
 Each image also records its strongest tier and its number of clues.
+
+Values of `lookup` clues are chosen from the lookup tables (script, driving side, country as ISO-2) or checked against them (a phone code is written with `+`), so a spelling difference can never make a clue match nothing. A phone number that shows only an area code (e.g. "340-…") keeps its literal text with an empty value, so the lookup leaves it neutral.
+
+Each image also gets free-text **observations**: what the annotator, acting as a journalist, would tell the AI reviewer about the image, written from the image alone. They are not used in the RQ4 simulation, which does not use the reviewer; they are kept for testing the reviewer.
 
 All accepted images are annotated before any stream output for them is looked at.
 
@@ -158,9 +162,9 @@ Screening is a quick accept/reject decision, about five seconds per image, and n
 
 An image with at least one Tier A or B clue is marked `ACCEPT`. An image with only Tier C clues is marked `NO_CLUE`.
 
-**Step 4: annotate accepted images**, as a separate step after screening, with one row for every Tier A and Tier B clue. Clues on the same sign or shop share an `object_id`. `value` holds what the clue means and `text` exactly what it says, with `?` for illegible characters. Legibility is either `clear` or `partly`; when in doubt, choose `partly`. Script, driving side, phone code, country name and place name are `lookup`; everything else is `external`.
+**Step 4: annotate accepted images**, as a separate step after screening, with one row for every Tier A and Tier B clue. Clues on the same sign or shop share an `object_id`. `value` holds what the clue means and `text` exactly what it says, with `?` for illegible characters. Legibility is either `clear` or `partly`; when in doubt, choose `partly`. Script, driving side, phone code, country name and place name are `lookup`; everything else is `external`. Write the image's observations in free text, from the image only.
 
-Annotators never use external tools, never look at coordinates or model output, never annotate people and never count a clue just because it seems to fit.
+Annotators never use external tools (no web search, not even for a shop or brand name), never look at coordinates or model output, never annotate people and never count a clue just because it seems to fit.
 
 A doubtful case that keeps coming back is written down once as a rule, so that it is decided the same way every time.
 
@@ -183,3 +187,4 @@ The loop starts from the stream output, so RQ4 depends on RQ3. Images with a che
 | 2026-12-13 | Sections 5, 6, 7 and 10: screening is a quick accept/reject decision (about 5 s, no written reasoning); only accepted images are annotated, Tier A and B clues only; kappa for accept/reject only | Screening ~1,500 images at 30 s each with full annotation was more work than needed: acceptance only depends on whether a Tier A or B clue is present, and only the accepted images' clues are used (RQ4 simulation). No sampling or acceptance rule changed. |
 | 2026-12-14 | Section 3.1: overseas territories split off from the country that governs them; fallback for points just outside every polygon | A first draw (no image opened, only counts looked at) showed ~430 images in overseas territories counted as their parent country (e.g. 84 French Guiana and 130 Christmas Island images as FR and AU), which puts them on the wrong continent and makes correct clues (+594) exclude the true country; 594 coastal points lay further than 10 km from any 1:50m polygon. That draw was discarded and redone with this rule. |
 | 2026-12-14 | Section 7: the second annotator and Cohen's kappa become optional (only if requested); single-annotator screening is reported as a limitation | No second annotator is available. No sampling, screening or acceptance rule changed; screening was complete and no stream output for the test images had been looked at. |
+| 2026-12-15 | Sections 6 and 10: no boxes; lookup values chosen from or checked against the tables; area-code-only phone numbers keep an empty value; free-text observations per image; web search explicitly excluded | Boxes are not used by the RQ4 simulation; checked values prevent silent non-matches; observations give the reviewer test the journalist's own reading of the image. Looking up a shop or brand is an external check, which RQ4 models in its check steps, so doing it during annotation would credit the clues with that work. Made before any image was annotated; no sampling, screening or acceptance rule changed. |
