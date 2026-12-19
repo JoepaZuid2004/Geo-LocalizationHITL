@@ -10,7 +10,7 @@ This is an MSc thesis project (GIMA). The goal is transparent, deterministic and
 
 The thesis studies two things: the independent AI streams and the location detection loop.
 
-- **RQ3**: How accurate are PLONK and GLOBE, alone and together, and what does disagreement between the two say about the result?
+- **RQ3**: How accurate are PLONK and GLOBE, alone and together, and what does (dis)agreement between the two say about the result?
 - **RQ4**: To what extent can the HITL system, including the location detection loop, narrow down where an image was taken?
 
 The decision tree is not studied as such: it is a fixed set of hard rules that says when to leave the loop and with which outcome.
@@ -257,7 +257,7 @@ PROV compliance: `audit/prov.py` exports a case as a PROV-JSON document and chec
 Fixed in three protocols under `eval/`:
 
 - [sampling_protocol.md](eval/sampling_protocol.md): random from the OSV-5M test split, screened in a fixed random order until 150 images with a narrowing or identifying clue are accepted (25 per continent, at most 5 per country). The streams are evaluated on all screened images (RQ3), the loop on the accepted ones (RQ4), and every stream-vs-loop comparison is made on the same images. Validation: the 50 GLOBE pilot images plus 100 random images, never in the test set.
-- [rq3_protocol.md](eval/rq3_protocol.md): PLONK, GLOBE and fused on point accuracy, calibration and size of the 50% / 90% regions, and what PLONK–GLOBE disagreement says; paired tests and bootstrap intervals. The fused point is the finest prediction inside the top fused cell (GLOBE's city, else the mean PLONK sample there), not the cell centre; ties under complete disagreement go to GLOBE (better on IM2GPS3K in its paper). PLONK's point is reported both as one sample (as in its paper) and by the same top-cell rule, so fused vs PLONK isolates the effect of fusion.
+- [rq3_protocol.md](eval/rq3_protocol.md): PLONK, GLOBE and fused on point accuracy, calibration and size of the 50% / 90% regions, truth-cell rank, what PLONK–GLOBE (dis)agreement says, and whether the image selection changes stream performance; on the screened set and the accepted subset; median distance error as primary measure, omnibus tests (Friedman, Cochran's Q) before paired tests, all images of a set together as headline, bootstrap intervals. The main comparison is fused against the raw predictions as their authors intended (PLONK's first sample, GLOBE's city). The fused point is the finest prediction inside the top fused cell (GLOBE's city, else the mean PLONK sample there), not the cell centre; ties under complete disagreement go to GLOBE (better on IM2GPS3K in its paper). PLONK's point by the same top-cell rule is a secondary analysis that separates what its 1,000 samples add from what GLOBE adds.
 - [rq4_protocol.md](eval/rq4_protocol.md): a simulated journalist on the accepted images (annotated clues, then perfect checks of the highest-ranked grid cells, one cell per check, at most 5), measured by narrowing per step and checks until found; plus two journalists as case studies.
 - Tune on validation only; fix all parameters before the single test run. Anything about claims is written down before any tuning on validation.
 - Run the AI streams once per image and cache the outputs; evaluation variants only re-run fusion and the decision tree.
