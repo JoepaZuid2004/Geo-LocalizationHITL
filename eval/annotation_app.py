@@ -70,7 +70,7 @@ PAGE = """<!DOCTYPE html>
   <div class="hint" id="valuehint"></div>
   <label>Literal text (? for an illegible character)<input id="text"></label>
   <label>Legibility <select id="legibility"></select></label>
-  <label>Object id (clues on the same sign or shop share one)<input id="object" value="a"></label>
+  <label>Object id (clues on the same sign or shop share one)<input id="object"></label>
   <button id="saveclue">Save clue</button> <button id="cancel">Cancel edit</button>
   <div id="error"></div>
   <h3>Observations (free text, from the image only)</h3>
@@ -79,7 +79,7 @@ PAGE = """<!DOCTYPE html>
   <button id="next">Save image and next &rarr;</button>
 </div>
 <script>
-let opts, i = 0, editing = null, shown = [];
+let opts, i = 0, editing = null, shown = [], obsFor = null;
 const $ = (id) => document.getElementById(id);
 
 async function post(path, body) {
@@ -120,6 +120,12 @@ function resetForm() {
   $("formtitle").textContent = "Add a clue";
   $("text").value = "";
   $("error").textContent = "";
+  // Suggest the first letter no clue of this image uses yet: a new clue is usually a new
+  // object; for a clue on an object already listed, type that object's letter instead.
+  const used = new Set(shown.map((c) => c.object_id));
+  let k = 0;
+  while (used.has(String.fromCharCode(97 + k))) k++;
+  $("object").value = String.fromCharCode(97 + k);
   showType();
 }
 
@@ -128,7 +134,8 @@ async function load() {
   $("bar").textContent = `Image ${i + 1} of ${s.n} | done: ${s.n_done}` +
                          (s.image_done ? " | this image: done" : "");
   $("img").src = "/image?i=" + i;
-  $("obs").value = s.observations;
+  // Only on arriving at an image: after saving a clue, keep the unsaved observations.
+  if (i !== obsFor) { $("obs").value = s.observations; obsFor = i; }
   shown = s.clues;
   // Buttons refer to a position in `shown`, so quotes in the text cannot break them.
   $("clues").innerHTML = shown.map((c, k) =>
