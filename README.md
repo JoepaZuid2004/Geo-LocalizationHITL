@@ -25,14 +25,17 @@ The validation package (shared separately, not in this repository) holds the 150
 **Running the images yourself.**
 
 1. Do the [one-time setup](#one-time-setup) below.
-2. Copy the images to the cluster, from the folder that contains the package:
+2. Unzip `validationpackage.zip` on your own computer. This gives a folder `validationpackage`.
+3. Copy the images to the cluster. Run this on your own computer, in the folder that contains `validationpackage`:
 
    ```bash
    scp -r validationpackage/images <username>@hpc-head1.ewi.utwente.nl:~/globe_runs/images/validation150
    ```
 
-3. Submit the jobs as in [Running inference](#running-inference), with `~/globe_runs/images/validation150` as the folder.
-4. Compare your output files with `globe/` and `plonk/` in the package, file by file. On an A40 with the pinned model versions, GLOBE's `raw_output` and PLONK's `samples` should be identical; the timestamps, durations and GLOBE's token `usage` always differ. On another GPU type GLOBE's answers can differ: on an L40 the predicted country differed for 9 of the 50 pilot images.
+4. Submit the jobs as in [Running inference](#running-inference), with `~/globe_runs/images/validation150` as the folder.
+5. Read the outputs as in [Reading the results](#reading-the-results). To see how accurate they are, look up the image's `id` in `truth.csv`: compare GLOBE's `country` with the true `country`, and PLONK's samples with the true `latitude` and `longitude`.
+
+The `globe/` and `plonk/` folders in the package hold the outputs made for the thesis. Runs on an A40 give the same outputs; on another GPU type GLOBE's answers can differ (on an L40 the predicted country differed for 9 of the 50 pilot images).
 
 The images and truth come from OSV-5M (Astruc et al., 2024, https://huggingface.co/datasets/osv5m/osv5m) and are shared under its licence, CC BY-SA 4.0; so are the outputs, as they are derived from the images.
 
