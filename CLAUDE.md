@@ -113,8 +113,8 @@ The AI model inside the loop. It never decides.
 - **Suggested evidence items**: each item has a type (location match / area ruled out / supporting region), a place, region or country name, a strength (default weak; the reviewer never suggests strong, only the journalist can set that), the visible feature it rests on, and a check that would confirm it. This is how the reviewer moves candidates: e.g. the journalist rules out Munich on architecture, the reviewer suggests ruling out Bavaria and Baden-Württemberg (weak) because that architecture is typical for both, and once accepted Stuttgart drops on the map too. The reviewer never reorders candidates itself.
 - **Suggested area**: the reviewer names the area it suggests to check on an explicit line ("Area to check: {place}, {country}"); it may lie outside the top candidates. Names are resolved locally with the same resolver as the claim (GeoNames places, Natural Earth regions and countries), so suggestions can be shown on the map and evaluated (distance to the truth and to a claim). A suggested area can be turned into a supporting region by the journalist. A name that cannot be resolved is logged as "no area".
 - **From suggestion to evidence**: a suggestion counts only when the journalist accepts it (possibly edited, e.g. a different strength). It then becomes human evidence like any other, logged as "suggested by the AI reviewer, accepted by the journalist". Requiring the visible feature and a check per item is a guard against invented clues and automation bias.
-- **In the evaluation**: the reviewer is part of the tool and is studied by observing the journalists in the sessions; the simulated journalist of RQ4 does not use it.
-- **Model**: `GLOBE-Qwen2.5VL-7B` with its own review prompt (versioned in `prompts/`). If GLOBE's fine-tuning turns out to have narrowed it to location prediction only (for example, it ignores the review instructions), switch to its base model `Qwen2.5-VL-7B-Instruct`: same architecture, licence and vLLM setup. To be decided later with a small test on the pilot images.
+- **In the evaluation**: the simulated journalist of RQ4 follows the reviewer's suggested area for each check (with a fallback to the highest-scoring cell), and RQ4 measures what it adds, how often it just follows a stream, and whether a claim shared as context pulls its suggestions (rq4_protocol.md). How journalists use it is described qualitatively in the user evaluation.
+- **Model**: an open-weight vision-language model with an open-source licence and its own review prompt (versioned in `prompts/`); not GLOBE, whose fine-tuning targets location prediction rather than following a structured review prompt. A model not built on Qwen2.5-VL would also be more independent of GLOBE. Which model is still open; it must fit one A40 and give identical outputs on repeated runs.
 - **Settings**: fixed (temperature 0, seed 0), on an A40, model version and prompt hash logged with every call.
 - **Where it runs**: the streams run as HPC batch jobs, but the loop needs answers within a session. During the journalist sessions the reviewer (and the streams, for new images) runs on a rented A40 GPU, the same GPU type as in the evaluation.
 - **Risk**: the pilot showed that GLOBE invents structured clues, and AI-suggested evidence invites automation bias. Suggestions are shown as unverified hints, and the evaluation should measure how often they are right.
@@ -258,7 +258,7 @@ Fixed in three protocols under `eval/`:
 
 - [sampling_protocol.md](eval/sampling_protocol.md): random from the OSV-5M test split, screened in a fixed random order until 150 images with a narrowing or identifying clue are accepted (25 per continent, at most 5 per country). The streams are evaluated on all screened images (RQ3), the loop on the accepted ones (RQ4), and every stream-vs-loop comparison is made on the same images. Validation: the 50 GLOBE pilot images plus 100 random images, never in the test set.
 - [rq3_protocol.md](eval/rq3_protocol.md): PLONK, GLOBE and fused on point accuracy, calibration and size of the 50% / 90% regions, truth-cell rank, what PLONK–GLOBE (dis)agreement says, and whether the image selection changes stream performance; on the screened set and the accepted subset; median distance error as primary measure, omnibus tests (Friedman, Cochran's Q) before paired tests, all images of a set together as headline, bootstrap intervals. The main comparison is fused against the raw predictions as their authors intended (PLONK's first sample, GLOBE's city). The fused point is the finest prediction inside the top fused cell (GLOBE's city, else the mean PLONK sample there), not the cell centre; ties under complete disagreement go to GLOBE (better on IM2GPS3K in its paper). PLONK's point by the same top-cell rule is a secondary analysis that separates what its 1,000 samples add from what GLOBE adds.
-- [rq4_protocol.md](eval/rq4_protocol.md): a simulated journalist on the accepted images (annotated clues, then perfect checks of the highest-ranked grid cells, one cell per check, at most 5), measured by narrowing per step and checks until found; plus two journalists as case studies.
+- [rq4_protocol.md](eval/rq4_protocol.md): a simulated journalist on the accepted images (annotated clues, then perfect checks of one grid cell each, at most 5, chosen by the AI reviewer or by the ranking of the surface), in four runs per image (without reviewer; with reviewer and no claim, the true claim or the false claim as context). Main measure: checks until found across streams → clues → reviewer; claim verdicts as a confusion matrix with the false-support rate; reviewer bias. No human participants: how journalists use the tool is a qualitative showcase in the user evaluation.
 - Tune on validation only; fix all parameters before the single test run. Anything about claims is written down before any tuning on validation.
 - Run the AI streams once per image and cache the outputs; evaluation variants only re-run fusion and the decision tree.
 - OSV-5M's `drive_side` column is unreliable (GB and UY both 0); use `driving_side.json` instead.
@@ -278,14 +278,14 @@ Don't decide these alone; propose options.
 
 **AI reviewer**
 
-- GLOBE or `Qwen2.5-VL-7B-Instruct` (small test on the pilot images, later).
+- Which model (not GLOBE; open-weight, open-source licence, fits one A40, deterministic), and its prompt, fixed on validation images before the RQ4 test run.
 - Which rental provider (EU, no data retention) and how the image reaches it.
 - The number of candidates N shown per round.
 
 **Evaluation**
 
 - Sensitivity analysis (minimum values, GLOBE country value, weight sharing on/off, external-evidence values): whether and how to report it.
-- Evaluating the AI reviewer (suggestion accuracy, claim bias, wrong observations from the journalist): later, not part of RQ3/RQ4.
+- Evaluating the AI reviewer beyond RQ4 (suggestion accuracy outside the simulation, wrong observations from the journalist): later. What it adds to the search and its bias towards a shared claim are part of RQ4.
 
 **Other**
 

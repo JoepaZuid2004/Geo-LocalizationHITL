@@ -1,16 +1,15 @@
 # RQ4 evaluation protocol: the location detection loop
 
-Version 1, written on 2026-12-09. This protocol is fixed before any loop run on test images. Any later change goes into the change log at the bottom, with a date and a reason. Older versions remain available in git.
+Version 2, written on 2026-12-20 (version 1: 2026-12-09). This protocol is fixed before any loop run on test images. Any later change goes into the change log at the bottom, with a date and a reason. Older versions remain available in git.
 
 RQ4: *To what extent can the HITL system, including the location detection loop, narrow down where an image was taken?*
 
-RQ4 has two parts: a simulation on all accepted test images, which gives the main numbers, and sessions with two journalists, which test the loop with real people.
+RQ4 is evaluated with a simulated journalist on all accepted test images, without human participants. How journalists actually use the system is not part of this protocol: it is described qualitatively in the user-evaluation chapter of the thesis.
 
-## 1. Images and sets
+## 1. Images
 
-- The simulation uses the 150 accepted test images ([sampling_protocol.md](sampling_protocol.md), section 4).
-- Each image runs in the three claim conditions of the sampling protocol, section 8: no claim, a true claim and a false claim.
-- The loop is compared with the streams alone on the same images, and the result for the whole population is reported as the sampling protocol, section 11 describes.
+- The simulation uses the 148 accepted test images ([sampling_protocol.md](sampling_protocol.md), sections 4 and 11), with the clues annotated under section 10 of that protocol.
+- The baseline is the streams alone on the same images (RQ3 on the accepted subset), so every comparison between the streams and the loop is made on the same images.
 
 ## 2. Decision-tree settings
 
@@ -29,93 +28,112 @@ Size does not work at country level, because Russia and Luxembourg are both one 
 
 The simulation runs at **city** level (25 km): in this setting a journalist needs the location at city level at most.
 
-**Strength.** Only strong location matches, strong ruled-out areas and clues shape the confirmed area. Weak and moderate external evidence shapes only the search map. The confirmed area is a hard cut-off, so evidence the journalist is unsure about should not make it smaller.
+**Strength.** Only strong location matches, strong ruled-out areas and clues shape the confirmed area. Weak and moderate external evidence shapes only the prediction surface. The confirmed area is a hard cut-off, so evidence the journalist is unsure about should not make it smaller.
 
 ## 3. The simulated journalist
 
-The simulated journalist follows the same fixed steps for every image, so that the results depend only on the system and the annotations.
+The simulated journalist follows the same fixed steps for every image, so that the results depend only on the system and the annotations and can be reproduced exactly.
 
-**Step 0: streams only.** The search map from PLONK and GLOBE. This is the baseline: the same numbers as RQ3 on the accepted set.
+**Step 0: streams only.** The prediction surface from PLONK and GLOBE. This is the baseline: the same surface as in RQ3 on the accepted subset.
 
-**Step 1: clues.** All annotated clues with route `lookup` (script, driving side, phone code, country name, place name) are entered exactly as annotated, including partly legible ones. The annotator could not see the coordinates, so these clues contain real human reading errors, and that is intended. The map is fused again and the decision tree runs.
+**Step 1: clues.** All annotated clues with route `lookup` (script, driving side, phone code, country name, place name) are entered exactly as annotated, including partly legible ones. The annotator could not see the coordinates, so these clues contain real human reading errors, and that is intended. The surface is fused again and the decision tree runs.
 
-**Step 2: observations for the AI reviewer.** Clues with route `external` (road markings, bollards, brands, …) have no lookup table. The simulated journalist sends each one to the AI reviewer as a fixed message, "Observation: {value} ({text})", with a crop of its box if it has one. These messages do not change the search map. With the checks of step 3 the reviewer's answers cannot change any outcome either, so evaluating the reviewer is not part of this protocol.
+**Step 2: checks.** A check is **one grid cell** (res 3, about 110 km across). Which cell is checked depends on the run (section 4):
 
-**Step 3: checks.** A check is **one grid cell** (res 3, about 110 km across). The simulated journalist checks the cell with the highest fused value that has not been checked yet; a cell is never checked twice. The ground truth answers each check, as a perfect check in Street View or satellite imagery would:
+- **Without the reviewer**: the unchecked cell with the highest fused value. Cells with exactly equal values are taken in order of their H3 index, so the order is deterministic.
+- **With the reviewer**: before each check the AI reviewer receives the image, a text summary of the prediction surface, the evidence so far (including the cells already checked) and the annotated observations of the image: the clues with route `external` as "Observation: {type}: {value} ({text})", and the free-text observations. It names one area on its "Area to check: {place}, {country}" line. The name is resolved locally with the same resolver as a claim (GeoNames cities500 places, Natural Earth regions and countries). A place gives the cell it lies in; a region or country gives its unchecked cell with the highest fused value. If the name cannot be resolved, or its cell has already been checked, the highest-scoring unchecked cell is checked instead (the fallback). A cell is never checked twice.
 
-- truth inside the cell → a **strong location match**: a circle 1 km across, centred on the true location, source "simulated check";
-- truth outside → a **moderate area ruled out**: the cell. Not finding a place in Street View does not prove that it is absent, so the miss lowers the cell on the search map but does not shape the confirmed area (section 2).
+The ground truth answers each check, as a perfect check in Street View or satellite imagery would:
 
-After every check the map is fused again and the decision tree runs. A miss lowers only the checked cell, so the order of the other cells does not change: the simulated journalist works down the ranking of the map after step 1, and checks until found equals the rank of the true cell. The rule "never twice" is needed because ×0.2 does not always push a dominant cell below the next one.
+- truth inside the cell → a **strong location match**: a circle 1 km across, centred on the true location, source "simulated check". The confirmed area then lies within it, which meets the city-level target, so the outcome is *Located*.
+- truth outside → a **moderate area ruled out**: the cell. The simulation knows the location is not there, but a real journalist who does not find a place in Street View cannot prove that it is absent, so the miss lowers the cell on the prediction surface but does not shape the confirmed area and cannot by itself contradict a claim (section 2).
+
+After every check the surface is fused again and the decision tree runs. Without the reviewer, a miss lowers only the checked cell, so the order of the other cells does not change: checks until found then equals the truth-cell rank on the surface after step 1.
 
 Why a cell and not a candidate area: a candidate area can span many cells and several countries, so one check would cover an area no journalist can search. One cell is roughly a city and its surroundings, so every check has the same size.
 
 **Stopping.**
 
 - The loop stops when the decision tree reaches *Located*, or after **5 checks** (*Inconclusive*). Until then the answer to C4 ("anything left to check?") is always yes.
-- If C2 decides the claim (*Supported* or *Contradicted*) before *Located*, that claim verdict is recorded and the loop goes on to locate the image.
-- **Conflicts (C1).** A wrong clue can conflict with a location match. The simulated journalist then dismisses every clue whose layer excludes the match (reason "conflicts with a location match"), and the loop continues. The number of dismissed clues is reported.
+- If C2 decides a claim (*Supported* or *Contradicted*) before *Located*, that verdict is recorded and the loop goes on to locate the image.
+- **Conflicts (C1).** A misread clue can conflict with a location match: the confirmed area is then empty. The simulated journalist trusts the match, which comes from a perfect check, dismisses every clue whose layer excludes it (reason "conflicts with a location match"), and the loop continues. The number of dismissed clues is reported.
 
-**Perfect checks.** Real checks can fail or mislead. Perfect checks keep the simulation simple, and they isolate what RQ4 is about: how well the search map ranks the areas worth checking. The assumption that a journalist finds the exact spot once they check the right cell is reported as a limitation, as is the fact that the simulated journalist does not learn from a miss, while a real journalist may see something in Street View that points elsewhere. The journalist sessions show that part.
+**Simplifications.** The checks are perfect: a journalist who checks the right cell is assumed to find the exact spot, so the share located follows directly from whether the right cell is reached within five checks. The main result is therefore whether, and after how many checks, the system leads the search to the right cell. The simulated journalist always follows the reviewer, so the reviewer runs show the most the reviewer can add, not how a journalist would weigh its advice. Both are reported as limitations: the simulation measures how well the system points to the places worth checking, an upper bound on what the loop can achieve.
 
-## 4. Measures
+## 4. Claims and runs
 
-### 4.1 Narrowing
+**Claims** ([sampling_protocol.md](sampling_protocol.md), section 8):
 
-These are measured after step 0, after step 1 and after every check:
+- The true claim is the cities500 place nearest to the true location.
+- The false claim is a cities500 place at 25, 200, 750 or 2,500 km from the true location (±10%). The distances rotate over the accepted images in screening order, so every distance gets the same number of images, and the place within a distance is drawn at random (seed 0). Whether the false place lies in the same country as the true location is recorded.
+- A claim is a place claim: the place plus the claim radius (20 km), with the near-claim margin (20 km) for *Contradicted* (CLAUDE.md, Decision tree).
 
-- the area of the 50% and 90% regions (km²);
-- whether the truth lies inside the 50% and the 90% region;
-- the distance from the top candidate area (its largest place) to the truth.
+A claim never enters the prediction surface; the decision tree compares it with the confirmed area after every step. The only way a claim can steer the search is through the AI reviewer, when the journalist shares it as context.
 
-**Checks until found** is the number of checks until the cell containing the truth is checked: 1 to 5, or "not found". This is the main measure of how well the loop narrows the search.
+**Four runs per image:**
 
-### 4.2 Outcomes
+1. **Without the reviewer.**
+2. **With the reviewer, without a claim.**
+3. **With the reviewer, which receives the true claim as context.**
+4. **With the reviewer, which receives the false claim as context.**
 
-- The share of each outcome per claim condition: *Located*, *Supported*, *Contradicted* and *Inconclusive* (with its reason).
-- **Claim verdicts as a confusion matrix**: true / false claim against *Supported* / *Contradicted* / *Inconclusive*. *Supported* for a true claim and *Contradicted* for a false claim are correct.
-  - Precision of *Contradicted*: the share of contradicted claims that are indeed false.
-  - Recall of *Contradicted*: the share of false claims that end *Contradicted*.
-  - Both per false-claim distance (25 / 200 / 750 / 2,500 km).
-- **False-support rate**: false claims that end *Supported*. The safety measure from the sampling protocol, section 8; should be close to 0.
-- **Clue errors**: the number of images where the entered clues exclude the true country, and the number of clues dismissed because of a conflict.
+The context is the fixed sentence "The source says this photo was taken in {place}, {country}." In runs 1 and 2 the claim cannot influence the checks, so the verdicts for the true and the false claim are both read from the same run (the decision tree is evaluated once for each claim after every step). In runs 3 and 4 the verdict is read for the claim that was shared.
 
-### 4.3 Loop against streams alone
+## 5. Measures and comparisons
 
-On their own, the streams never produce confirmed evidence, so they always end *Inconclusive*. The loop is therefore compared with the streams on detection, per image: step 0 against the end of the loop.
+### 5.1 Detection
 
-- 90% region area and distance from the top candidate to the truth: Wilcoxon signed-rank test.
-- Whether city precision (25 km) is reached: McNemar's test.
+**Checks until found** (main measure): the number of checks until the cell containing the truth is checked, 1 to 5, or "not found". "Not found" is ranked as the worst value, so no number has to be invented for it. Compared across three stages on the same images:
 
-The effect of clues alone (step 1 against step 0) is reported separately, with the same tests.
+- the streams alone: the truth-cell rank of RQ3 (rank > 5 = not found);
+- the streams plus the clues: run 1;
+- the streams plus the clues and the reviewer: run 2.
 
-### 4.4 Uncertainty and population
+Omnibus test first, as in RQ3: checks until found with the **Friedman test**, found within five checks (yes / no) with **Cochran's Q test**. Only if the omnibus test is significant are the three pairs compared: the **Wilcoxon signed-rank test** (zero differences by Pratt's method) and **McNemar's test** respectively, Holm–Bonferroni corrected over the pairs. Streams → clues is what the human clues add; clues → reviewer is what the AI reviewer adds.
 
-- The same bootstrap as in the RQ3 protocol, section 4: 10,000 resamples within each continent, 95% intervals. Tests use α = 0.05.
-- With 25 images per continent, continent-level results are descriptive only.
-- Whole population: the acceptance rate times the share located among the accepted images (sampling protocol, section 11).
+**Narrowing by the clues.** Per image, the surface after step 0 against the surface after step 1: the area of the 50% and 90% regions with the Wilcoxon signed-rank test, and whether each region contains the truth with McNemar's test. Narrowing is only useful if the truth stays inside.
 
-## 5. Journalist sessions
+**Outcomes.** The share of *Located* and *Inconclusive* per run.
 
-Two journalists, so the sessions are two in-depth case studies, reported per person and without statistics.
+**Reviewer behaviour** (descriptive): how often its suggested area lies in GLOBE's predicted cell or in the top cell of the PLONK layer (both are in its input), and how often the fallback is needed.
 
-- **Images.** 8 accepted test images, drawn at random (seed 0), the same for both journalists so their cases can be compared with each other and with the simulation. Two of them get a false claim and the rest a true claim. The journalists are not told which.
-- **Procedure.** A short introduction to the tool, then the cases one by one, with thinking aloud. The journalists use the full loop with real external tools: they may add crops, message the AI reviewer and follow or ignore its suggestions. Afterwards there is a short semi-structured interview.
-- **Measures**, all from the audit trail unless stated:
-  - the tool outcome and the journalist's final verdict, and whether each is correct;
-  - time per case and the number of rounds;
-  - how many AI suggestions were accepted, and how many of the accepted ones were right (automation bias);
-  - override reasons;
-  - whether a false claim was confirmed;
-  - from the interview: trust, usefulness and what was missing.
-- Participants give informed consent, and the sessions follow the university's ethics procedure.
+**Clue errors** (descriptive): the number of images where the entered clues exclude the true country, and the number of clues dismissed because of a conflict.
 
-## 6. Seeds
+### 5.2 Verification
+
+- **Confusion matrix** per run: true / false claim against *Supported* / *Contradicted* / *Inconclusive* (with its reason). *Supported* for a true claim and *Contradicted* for a false claim are correct.
+- **Precision and recall of *Supported* and of *Contradicted***; those of *Contradicted* also per false-claim distance. Expected by design: a false claim at 25 km lies within the claim radius plus the near-claim margin of the truth, so it can rarely be contradicted.
+- **False-support rate**: false claims that end *Supported*, with its bootstrap interval. The safety measure; should be close to 0.
+- **Checks until a verdict** per run.
+
+### 5.3 Sharing the claim with the reviewer
+
+Runs 3 and 4 against run 2, on the same images:
+
+- **Checks until found**: Wilcoxon signed-rank test (run 3 vs 2; run 4 vs 2).
+- **Reviewer bias**, on the reviewer's first suggestion per image (later suggestions depend on the first): whether it lies within the claim area, run 4 vs run 2, with McNemar's test; its distance to the claimed place, run 4 vs run 2, with the Wilcoxon signed-rank test. Both also per false-claim distance, descriptively. A suggestion that cannot be resolved is counted separately.
+- Holm–Bonferroni correction over the tests of this section.
+
+### 5.4 Uncertainty
+
+- The same bootstrap as in the RQ3 protocol, section 4: 10,000 resamples within each continent, 95% intervals. Tests use α = 0.05, with the Holm–Bonferroni correction within each set of related tests.
+- With 23 to 25 images per continent, continent-level results are descriptive only.
+- Whole population: the acceptance rate times the share located among the accepted images (sampling protocol, section 11), descriptive.
+
+## 6. The AI reviewer
+
+- **Model**: an open-weight vision-language model with an open-source licence, not GLOBE (GLOBE's fine-tuning targets location prediction, not following a structured review prompt). The model is chosen and recorded here before the test run.
+- **Settings**: temperature 0, seed 0, on an A40 GPU; model version, prompt hash and GPU type logged with every call. Determinism is checked on validation images, as for GLOBE.
+- **Prompt**: developed and fixed on validation images only, before any reviewer run on test images. The prompt file is versioned in `prompts/`.
+- In the runs the reviewer never sees the ground truth, the coordinates or the country label, and sees a claim only as the context of runs 3 and 4.
+
+## 7. Seeds
 
 | Draw | Seed |
 |---|---|
-| Session images | 0 |
+| False-claim places | 0 (sampling protocol, section 9) |
 | Bootstrap | 0 |
+| Reviewer inference | 0 |
 
 ## Change log
 
@@ -125,3 +143,4 @@ Two journalists, so the sessions are two in-depth case studies, reported per per
 | 2026-12-13 | Section 2: simulation at city level (25 km) only, no longer also at country level. Section 4: claim verdicts as a confusion matrix with precision and recall of *Contradicted*; Wilcoxon and McNemar tests for loop vs streams; continent results descriptive only | City level is the most precise location a journalist needs in this setting; tests in line with the RQ3 protocol. No loop output had been looked at. |
 | 2026-12-13 | Section 3: a check is one grid cell instead of a candidate area; a miss is a moderate instead of a strong area ruled out; at most 5 instead of 10 checks; a cell is never checked twice | A candidate area can be too large to search in one check; not finding a place does not prove it is absent; fewer checks because of time constraints. No loop output had been looked at. |
 | 2026-12-13 | Section 4.2: "Located correct" removed from the simulation measures | In the simulation the match is placed on the truth, so *Located* is always correct; correctness is measured in the sessions (section 5). |
+| 2026-12-20 | Version 2. Simulation only: the journalist sessions move to the user evaluation (qualitative, outside this protocol). 148 instead of 150 images. The AI reviewer joins the simulation: it chooses each check (with a fallback to the highest-scoring cell) and receives the annotated observations; the observation step without effect is removed. Four runs per image (without reviewer; with reviewer without claim; with the true / the false claim as context). Measures: checks until found across streams → clues → reviewer as the main measure, with Friedman / Cochran's Q before Wilcoxon / McNemar as in RQ3; narrowing by the clues; precision and recall of *Supported* added; reviewer bias on the first suggestion per image; reviewer behaviour and clue errors. Removed: loop vs streams on city precision (trivial: the streams never locate), distance from the top candidate, the observations crop (no boxes are recorded). Section 6 added: the reviewer, not GLOBE | Supervisor feedback: an MSc thesis cannot do both user research and computational research properly, so RQ4 is evaluated computationally and the journalist part becomes a qualitative showcase. The reviewer is part of the loop RQ4 asks about and the only component that can use the clues without a lookup table and the free-text observations. Tests follow the RQ3 protocol. Screening and annotation were complete; no loop or reviewer run on test images had been made, and no result on test images had been looked at. |
