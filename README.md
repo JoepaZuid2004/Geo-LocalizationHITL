@@ -10,6 +10,32 @@ Predictions are combined in a fused evidence map. The journalist then narrows th
 
 The focus of this tool is on geolocation that is transparent, reproducible, and defensible, and not on the highest possible benchmark score.
 
+## Validation package
+
+The validation package (shared separately, not in this repository) holds the 150 validation images, their true locations and the PLONK and GLOBE outputs made for the thesis. All parameters are tuned on these images only. The test images and their outputs are not included: they stay closed until all parameters are fixed and the single test run is done.
+
+| Path | Contents |
+|---|---|
+| `images/<id>.jpg` | 150 images from the OSV-5M test split: 50 from the GLOBE pilot (one per country) and 100 drawn at random (`eval/sampling.py`) |
+| `truth.csv` | per image: `id`, `set` (`pilot` / `random`), `latitude`, `longitude`, `country` (ISO-2, from the Natural Earth polygon the point lies in), `continent`, `city` (OSV-5M label), `osv_country` (OSV-5M's own country label, which differs near some borders), `truth_source` |
+| `globe/<id>.json`, `plonk/<id>.json` | the outputs, in the format described under [Reading the results](#reading-the-results) |
+| `sha256sums.txt` | check that every file arrived intact with `sha256sum -c sha256sums.txt` |
+| `package_info.json` | when and from which commit of this repository the package was built (`eval/make_validation_package.py`) |
+
+**Running the images yourself.**
+
+1. Do the [one-time setup](#one-time-setup) below.
+2. Copy the images to the cluster, from the folder that contains the package:
+
+   ```bash
+   scp -r validationpackage/images <username>@hpc-head1.ewi.utwente.nl:~/globe_runs/images/validation150
+   ```
+
+3. Submit the jobs as in [Running inference](#running-inference), with `~/globe_runs/images/validation150` as the folder.
+4. Compare your output files with `globe/` and `plonk/` in the package, file by file. On an A40 with the pinned model versions, GLOBE's `raw_output` and PLONK's `samples` should be identical; the timestamps, durations and GLOBE's token `usage` always differ. On another GPU type GLOBE's answers can differ: on an L40 the predicted country differed for 9 of the 50 pilot images.
+
+The images and truth come from OSV-5M (Astruc et al., 2024, https://huggingface.co/datasets/osv5m/osv5m) and are shared under its licence, CC BY-SA 4.0; so are the outputs, as they are derived from the images.
+
 ## Running PLONK or GLOBE on the UT HPC cluster
 
 This section explains how to run PLONK or GLOBE on your own images on the UT HPC cluster. Nothing here runs on a laptop.
@@ -48,10 +74,10 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 cd ~
 git clone https://github.com/JoepaZuid2004/Geo-LocalizationHITL.git
 cd Geo-LocalizationHITL
-git checkout streams_frozen
+git diff --stat streams_frozen -- streams
 ```
 
-`streams_frozen` is the exact code version the thesis results were made with. Git will warn that you are in a "detached HEAD" state: this is expected when you check out a fixed version and can be ignored.
+The stream code the thesis results were made with is frozen at git tag `streams_frozen`. The last command compares `streams/` with that tag: it should print nothing. Stay on `main` rather than checking out the tag: the job scripts in `jobs/` were improved after the tag (the GLOBE job now waits up to 30 min for the model to start).
 
 **4. GLOBE: environment and weights.** GLOBE runs inside vLLM. vLLM is a server that loads the model on the GPU and answers requests from a small client script in the same job.
 
