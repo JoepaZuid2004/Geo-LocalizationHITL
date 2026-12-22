@@ -158,9 +158,11 @@ def test_detects_usage_before_generation(doc):
 
 def test_detects_usage_after_invalidation(doc):
     def change(d):
+        # A fixed late time, not activity 12's own: on a fast machine events 9 (the
+        # dismissal) and 12 can get the same timestamp, and then the usage is not "after".
         d["used"]["_:late"] = {"prov:activity": qname("activity", "12"),
                                "prov:entity": qname("entity", "layer:globe@v1"),
-                               "prov:time": d["activity"][qname("activity", "12")]["prov:startTime"]}
+                               "prov:time": "2100-01-01T00:00:00+00:00"}
     assert any(p.startswith("usage-precedes-invalidation") for p in broken(doc, change))
 
 

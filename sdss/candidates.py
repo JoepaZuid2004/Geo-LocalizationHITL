@@ -55,11 +55,15 @@ class Candidate:
 
     @property
     def label(self) -> str:
-        """A short name, e.g. "Arusha, TZ" or "area in KE, TZ"."""
+        """A short name with ISO codes, e.g. "Arusha, TZ" or "area in KE, TZ" (for logs)."""
+        return self.label_with({})
+
+    def label_with(self, names: dict[str, str]) -> str:
+        """The label with country names where `names` (ISO-2 -> name) has them."""
         if self.place is not None:
-            return f"{self.place.name}, {self.place.country}"
+            return f"{self.place.name}, {names.get(self.place.country, self.place.country)}"
         if self.countries:
-            return f"area in {', '.join(self.countries)}"
+            return f"area in {', '.join(names.get(c, c) for c in self.countries)}"
         return "area at sea"
 
 

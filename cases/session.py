@@ -8,19 +8,21 @@ CaseSession links every part (CLAUDE.md, How the system works):
     add_evidence  external evidence -> evidence layer (+ restriction if strong)
     correct /     a new version of a clue or evidence item, or a dismissed layer
     dismiss
-    evaluate      fuse -> confirmed area -> decision tree -> outcome record
+    evaluate      fuse -> candidate areas + check requests -> confirmed area ->
+                  decision tree -> outcome record
     stop / close  the journalist stops (C4) / gives the final verdict
 
 Every step goes to the case's event log (audit/events.py) and the case database keeps
 the log's head and the latest outcome (cases/database.py). The same class will serve the
 interface and the RQ4 simulated journalist, so all three run the same code.
 
-The AI reviewer and candidate areas are not part of it yet.
+The AI reviewer is not part of it yet (its input summary: reviewer/summary.py).
 """
 
 import hashlib
 import json
 import shutil
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,7 +32,10 @@ from clues.evidence import ExternalEvidence
 from lookups.clues import CLUE_TYPES, clue_to_countries
 from lookups.places import Gazetteer
 from lookups.tables import LookupTables, load_tables
+from lookups.places import Place
 from sdss import parameters as p
+from sdss.candidates import Candidate, find_candidates, largest_place_per_cell
+from sdss.checks import CheckRequest, Tool, check_request, load_tools
 from sdss.claim import Claim
 from sdss.confirmed import (Restriction, clue_restriction, confirmed_area,
                             evidence_restriction)
@@ -51,11 +56,14 @@ class World:
     country_shapes: CountryShapes
     gazetteer: Gazetteer
     tables: LookupTables
+    places: dict[str, Place]   # cell -> its largest place, to name candidate areas
+    tools: list[Tool]          # external tools for the check requests
 
     @classmethod
     def load(cls) -> "World":
-        return cls(all_cells(), load_cell_countries(), load_country_shapes(), Gazetteer(),
-                   load_tables())
+        gazetteer = Gazetteer()
+        return cls(all_cells(), load_cell_countries(), load_country_shapes(), gazetteer,
+                   load_tables(), largest_place_per_cell(gazetteer), load_tools())
 
     def hashes(self) -> dict:
         """Hashes of the data files, logged so a case can be re-run on the same data."""
@@ -117,8 +125,13 @@ class CaseSession:
         self.streams: dict[str, Layer] = {}         # "plonk", "globe"
         self.stream_countries: dict[str, str | None] = {}
         self.dismissed_streams: set[str] = set()
+        self.dismissal_reasons: dict[str, str] = {}  # layer name -> the journalist's reason
         self.items: dict[str, Item] = {}
+        self.globe_result: dict | None = None       # GLOBE's parsed answer, for the reviewer
+        self.plonk_countries: Counter = Counter()   # ISO-2 (or "sea") -> number of samples
         self.surface: Surface | None = None
+        self.candidates: list[Candidate] = []
+        self.check_requests: list[CheckRequest] = []
         self.result: TreeResult | None = None
         self.stopped = False
         self._clue_count = self._evidence_count = 0
@@ -177,6 +190,10 @@ class CaseSession:
         match = self.world.country_shapes.country_at(lat, lon)
         self.streams["plonk"] = layer
         self.stream_countries["plonk"] = match.iso if match else None
+        # Where the samples fall, per country: the reviewer reads this instead of 1,000 points.
+        for s_lat, s_lon in zip(lats, lons):
+            found = self.world.country_shapes.country_at(s_lat, s_lon)
+            self.plonk_countries[found.iso if found else "sea"] += 1
         plan = {"id": f"plan:plonk@{run['model']['hf_commit'][:8]}-{short_hash(run['settings'])}",
                 "model": run["model"]["id"], "hf_commit": run["model"]["hf_commit"],
                 "settings": run["settings"]}
@@ -190,6 +207,7 @@ class CaseSession:
 
     def _add_globe(self, run: dict) -> None:
         result = run["result"]
+        self.globe_result = result
         layer = globe_layer(result["country"], result["city"], self.world.cells,
                             self.world.cell_countries, self.world.country_shapes,
                             self.world.gazetteer)
@@ -303,6 +321,7 @@ class CaseSession:
             item = self._active_item(name)
             item.active = False
             entity = item.entity
+        self.dismissal_reasons[name] = reason
         self.log.append("dismiss_layer", "journalist", invalidated=[entity],
                         data={"layer": name, "reason": reason})
 
@@ -336,8 +355,9 @@ class CaseSession:
                                     "weights": self.surface.weights,
                                     "cells_50": len(self.surface.region(p.INNER_REGION)),
                                     "cells_90": len(self.surface.region(p.OUTER_REGION))}])
+        self._propose_candidates(layers, surface_id, parameters)
 
-        restrictions = [item.restriction for item in self.items.values()
+        restrictions =[item.restriction for item in self.items.values()
                         if item.active and item.restriction is not None]
         self.result = evaluate(confirmed_area(restrictions), restrictions, self.claim,
                                self.target, self.world.country_shapes, self.stopped)
@@ -351,6 +371,21 @@ class CaseSession:
         self.db.save_outcome(self.case_id, record["tree"])
         self.db.save_head(self.case_id, self.log)
         return record
+
+    def _propose_candidates(self, layers: list[Layer], surface_id: str, parameters: dict) -> None:
+        """The top candidate areas of the new search map and their check requests, logged."""
+        self.candidates = find_candidates(self.surface, self.world.places,
+                                          self.world.cell_countries, layers)
+        names = {iso: record["name"] for iso, record in self.world.tables.countries.items()}
+        self.check_requests = [check_request(c, self.world.tools, names) for c in self.candidates]
+        shown = [{"rank": c.rank, "label": c.label, "peak": c.peak, "cells": c.cells,
+                  "countries": c.countries, "point": list(c.point),
+                  "place_geonameid": c.place.geonameid if c.place else None,
+                  "check_request": r.text, "tools": [t.id for t in r.tools]}
+                 for c, r in zip(self.candidates, self.check_requests)]
+        self.log.append("propose_candidates", "rule_code", used=[surface_id], plan=parameters,
+                        generated=[{"id": f"candidates:{self.log.count + 1}",
+                                    "type": "candidate_areas", "shown": shown}])
 
     def _layer_entity(self, name: str) -> str:
         return f"layer:{name}@v1" if name in self.streams else self.items[name].entity

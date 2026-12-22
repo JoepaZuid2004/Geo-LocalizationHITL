@@ -46,9 +46,13 @@ def load_tools(path: Path = TOOLS_FILE) -> list[Tool]:
     return [Tool(**tool) for tool in data["tools"]]
 
 
-def check_request(candidate: Candidate, tools: list[Tool]) -> CheckRequest:
-    """The check request for one candidate, with the tools that fit it."""
+def check_request(candidate: Candidate, tools: list[Tool],
+                  country_names: dict[str, str] | None = None) -> CheckRequest:
+    """The check request for one candidate, with the tools that fit it.
+
+    country_names (ISO-2 -> name) makes "Athens, Greece" instead of "Athens, GR".
+    """
     fitting = [tool for tool in tools if any(kind in tool.checks for kind in CHECK_KINDS)]
     return CheckRequest(candidate_rank=candidate.rank,
-                        text=CHECK_TEMPLATE.format(label=candidate.label),
+                        text=CHECK_TEMPLATE.format(label=candidate.label_with(country_names or {})),
                         point=candidate.point, tools=fitting)

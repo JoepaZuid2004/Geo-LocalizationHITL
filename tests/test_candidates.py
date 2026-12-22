@@ -150,6 +150,8 @@ def test_check_request_names_the_candidate_and_lists_fitting_tools():
     first = find_candidates(two_peaks(), NO_PLACES, NL)[0]
     request = check_request(first, tools)
     assert "area in NL" in request.text
+    named = check_request(first, tools, {"NL": "Netherlands"})
+    assert "Check around area in Netherlands:" in named.text
     assert request.point == first.point
     assert request.tools and all(set(t.checks) & set(CHECK_KINDS) for t in request.tools)
     assert "suncalc" not in {t.id for t in request.tools}
