@@ -46,4 +46,6 @@ below keep their own licences. Add an entry whenever a new one is used.
 | shapely | 2.2.0 | BSD-3-Clause | point → country, splitting off overseas territories (sdss/countries.py); later the confirmed area and evidence shapes; wraps GEOS (LGPL-2.1, shipped as a library inside the wheel) |
 | prov (dev only) | 3.3.1 | MIT | tests: reads the audit trail's PROV-JSON export and writes PROV-N, as an independent check of PROV compliance (tests/test_prov.py) |
 | folium | 1.0.0 | MIT | HTML check maps (sdss/mapview.py); pulls in branca (MIT), jinja2 (BSD-3), requests (Apache-2.0), xyzservices (BSD-3) |
+| streamlit | 1.69.0 | Apache-2.0 | the interface (app/); usage statistics switched off in .streamlit/config.toml; pulls in e.g. pandas (BSD-3), pyarrow (Apache-2.0), altair (BSD-3), pillow (MIT-CMU), uvicorn (BSD-3) |
+| streamlit-image-coordinates | 0.4.1 | MIT | marking where a clue is on the image (app/main.py) |
 | pytest | 9.2.0 | MIT | tests (development only) |

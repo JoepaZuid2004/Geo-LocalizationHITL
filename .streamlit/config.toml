@@ -1,0 +1,11 @@
+# Streamlit settings for the interface (app/main.py).
+
+[browser]
+# Streamlit sends usage statistics to its makers by default. Nothing about a case may
+# leave the machine (CLAUDE.md, Hard constraints), so this is off.
+gatherUsageStats = false
+
+[server]
+# Only reachable from this computer, not from the network.
+address = "localhost"
+headless = true

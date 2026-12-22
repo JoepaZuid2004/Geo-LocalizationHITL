@@ -1,0 +1,92 @@
+"""Tests for cases/streams.py: finding cached stream results, and the live-run hook."""
+
+import json
+import sys
+
+import pytest
+
+from cases.streams import (StreamConfig, find_cached, load_stream_config, sha256_bytes,
+                           stream_results)
+
+
+def write_result(folder, name, image_bytes):
+    folder.mkdir(exist_ok=True)
+    record = {"image": {"file": "x.jpg", "sha256": sha256_bytes(image_bytes)}}
+    path = folder / f"{name}.json"
+    path.write_text(json.dumps(record), encoding="utf-8")
+    return path
+
+
+def test_found_by_name_and_hash(tmp_path):
+    path = write_result(tmp_path, "123", b"image A")
+    assert find_cached(tmp_path, sha256_bytes(b"image A"), "123") == path
+
+
+def test_found_by_hash_under_another_name(tmp_path):
+    path = write_result(tmp_path, "123", b"image A")
+    assert find_cached(tmp_path, sha256_bytes(b"image A"), "my_upload") == path
+
+
+def test_same_name_but_another_image_is_not_found(tmp_path):
+    write_result(tmp_path, "123", b"image A")
+    assert find_cached(tmp_path, sha256_bytes(b"image B"), "123") is None
+
+
+def test_unreadable_files_and_missing_folders_are_skipped(tmp_path):
+    (tmp_path / "broken.json").write_text("{not json", encoding="utf-8")
+    assert find_cached(tmp_path, "abc") is None
+    assert find_cached(tmp_path / "nowhere", "abc") is None
+
+
+def config(tmp_path, command=None) -> StreamConfig:
+    return StreamConfig(caches={"plonk": tmp_path / "plonk", "globe": tmp_path / "globe"},
+                        commands={"plonk": command, "globe": command})
+
+
+def test_stream_results_from_the_cache(tmp_path):
+    image = tmp_path / "photo.jpg"
+    image.write_bytes(b"image A")
+    plonk = write_result(tmp_path / "plonk", "a", b"image A")
+    globe = write_result(tmp_path / "globe", "b", b"image A")
+    assert stream_results(image, config(tmp_path)) == {"plonk": plonk, "globe": globe}
+
+
+def test_missing_results_without_a_command_name_the_streams(tmp_path):
+    image = tmp_path / "photo.jpg"
+    image.write_bytes(b"image A")
+    write_result(tmp_path / "globe", "b", b"image A")
+    with pytest.raises(LookupError, match="no cached PLONK result"):
+        stream_results(image, config(tmp_path))
+
+
+FAKE_STREAM = """
+import hashlib, json, sys
+from pathlib import Path
+images, out = Path(sys.argv[1]), Path(sys.argv[2])
+out.mkdir(exist_ok=True)
+for image in images.iterdir():
+    sha = hashlib.sha256(image.read_bytes()).hexdigest()
+    (out / f"{image.stem}.json").write_text(json.dumps({"image": {"sha256": sha}}))
+"""
+
+
+def test_a_live_command_fills_the_cache(tmp_path):
+    script = tmp_path / "fake_stream.py"
+    script.write_text(FAKE_STREAM, encoding="utf-8")
+    image = tmp_path / "photo.jpg"
+    image.write_bytes(b"new image")
+    command = f'"{sys.executable}" "{script}" {{images}} {{out}}'.replace("\\", "/")
+    found = stream_results(image, config(tmp_path, command))
+    assert found["plonk"] == tmp_path / "plonk" / "photo.json"
+    assert found["globe"] == tmp_path / "globe" / "photo.json"
+
+
+def test_config_needs_a_streams_section(tmp_path):
+    file = tmp_path / "config.local.toml"
+    file.write_text('case_dir = "C:/cases"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match=r"\[streams\]"):
+        load_stream_config(file)
+    file.write_text('[streams]\nplonk_cache = "C:/p"\nglobe_cache = "C:/g"\n', encoding="utf-8")
+    loaded = load_stream_config(file)
+    assert loaded.commands == {"plonk": None, "globe": None}
+    assert loaded.caches["globe"].name == "g"

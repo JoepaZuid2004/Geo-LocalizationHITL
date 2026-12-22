@@ -16,7 +16,8 @@ Every step goes to the case's event log (audit/events.py) and the case database 
 the log's head and the latest outcome (cases/database.py). The same class will serve the
 interface and the RQ4 simulated journalist, so all three run the same code.
 
-The AI reviewer is not part of it yet (its input summary: reviewer/summary.py).
+The AI reviewer is only partly part of it: the journalist's messages to it are logged
+(message_reviewer); the reviewer call itself comes later (its input: reviewer/summary.py).
 """
 
 import hashlib
@@ -142,6 +143,8 @@ class CaseSession:
         self.check_requests: list[CheckRequest] = []
         self.confirmed: ConfirmedArea | None = None
         self.result: TreeResult | None = None
+        # The conversation with the AI reviewer: {"role": "journalist" | "reviewer", "text"}.
+        self.messages: list[dict] = []
         self.stopped = False
         self._clue_count = self._evidence_count = 0
 
@@ -339,6 +342,21 @@ class CaseSession:
         if item is None or not item.active:
             raise ValueError(f"{name} is not an active clue or evidence item")
         return item
+
+    # --- the AI reviewer ---------------------------------------------------------------
+
+    def message_reviewer(self, text: str) -> None:
+        """A free-text message from the journalist to the AI reviewer (a question, an
+        observation, a correction). Logged in full: whatever it contains, including a hint
+        about the location, reaches the reviewer only through the journalist."""
+        text = text.strip()
+        if not text:
+            raise ValueError("empty message")
+        n = sum(1 for m in self.messages if m["role"] == "journalist") + 1
+        self.messages.append({"role": "journalist", "text": text})
+        self.log.append("message_reviewer", "journalist",
+                        generated=[{"id": f"message:{n}", "type": "message", "text": text}])
+        self.db.save_head(self.case_id, self.log)
 
     # --- map and decision tree ------------------------------------------------------
 
