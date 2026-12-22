@@ -65,6 +65,11 @@ def cells_outline(cells: set[str]) -> dict | None:
     return h3.cells_to_geo(sorted(cells)) if cells else None
 
 
+def cells_area_km2(cells) -> float:
+    """The total area of a set of cells in km² (cells differ slightly in size)."""
+    return sum(h3.cell_area(cell, unit="km^2") for cell in cells)
+
+
 def all_cells() -> list[str]:
     """Every cell on Earth at RESOLUTION, sorted so the order is always the same."""
     cells = []

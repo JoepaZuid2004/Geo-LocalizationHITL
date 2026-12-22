@@ -117,19 +117,11 @@ def test_layer_values_at_the_peak_are_reported():
     assert first.layer_values == {"plonk": 1.0}
 
 
-class FakeGazetteer:
-    def __init__(self, places: list[Place]):
-        self._places = places
-
-    def places(self) -> list[Place]:
-        return sorted(self._places, key=lambda place: place.geonameid)
-
-
 def test_largest_place_per_cell_keeps_the_biggest_and_the_lowest_id_on_ties():
     a = Place(5, "A", "NL", 52.0, 5.0, 100)
     b = Place(3, "B", "NL", 52.0, 5.0, 100)        # same cell, same size, lower id
     c = Place(9, "C", "NL", 52.0, 5.0, 50)
-    best = largest_place_per_cell(FakeGazetteer([a, b, c]))
+    best = largest_place_per_cell(sorted([a, b, c], key=lambda place: place.geonameid))
     assert best == {CENTRE: b}
 
 

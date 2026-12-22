@@ -43,11 +43,16 @@ CREATE TABLE IF NOT EXISTS cases (
     final_claim     TEXT,
     override_reason TEXT,
     override_note   TEXT,
+    entry_text      TEXT,
     events_path     TEXT NOT NULL,
     event_count     INTEGER NOT NULL,
     last_hash       TEXT NOT NULL
 )
 """
+
+
+# Columns added after the first version of SCHEMA: name -> SQL type.
+ADDED_COLUMNS = {"entry_text": "TEXT"}
 
 
 def utc_now() -> str:
@@ -74,6 +79,7 @@ class CaseRow:
     final_claim: str | None
     override_reason: str | None
     override_note: str | None
+    entry_text: str | None
     events_path: str
     event_count: int
     last_hash: str
@@ -92,6 +98,12 @@ class CaseDatabase:
         self.path = self.case_dir / "cases.sqlite"
         with self._connect() as db:
             db.execute(SCHEMA)
+            # A database made before a column existed gets it added (empty for old cases).
+            # Columns are only ever added, never removed or renamed.
+            existing = {row["name"] for row in db.execute("PRAGMA table_info(cases)")}
+            for name, sql_type in ADDED_COLUMNS.items():
+                if name not in existing:
+                    db.execute(f"ALTER TABLE cases ADD COLUMN {name} {sql_type}")
 
     @contextmanager
     def _connect(self):
@@ -202,11 +214,13 @@ class CaseDatabase:
                      status=OUTCOME if tree["finished"] else OPEN)
 
     def close(self, case_id: str, final_location: str, final_claim: str | None,
-              override_reason: str | None = None, override_note: str | None = None) -> None:
+              override_reason: str | None = None, override_note: str | None = None,
+              entry_text: str | None = None) -> None:
         """The journalist's final verdict, stored apart from the tool's outcome.
 
         It has the same two parts (location conclusion, claim verdict). If either part
         differs from the tool's, an override reason is required (CLAUDE.md, step 5).
+        entry_text: the database entry made from the verdict (cases/report.py).
         """
         row = self.get(case_id)
         if row.status == CLOSED:
@@ -220,7 +234,7 @@ class CaseDatabase:
                              "give an override reason")
         self._update(case_id, final_location=final_location, final_claim=final_claim,
                      override_reason=override_reason if differs else None,
-                     override_note=override_note, status=CLOSED)
+                     override_note=override_note, entry_text=entry_text, status=CLOSED)
 
     def _update(self, case_id: str, **columns) -> None:
         # Column names come from this module only, never from user input.

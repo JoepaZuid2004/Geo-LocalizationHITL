@@ -28,6 +28,7 @@ from pathlib import Path
 
 from audit.events import EventLog
 from cases.database import CaseDatabase
+from cases.report import entry_text
 from clues.evidence import ExternalEvidence
 from lookups.clues import CLUE_TYPES, clue_to_countries
 from lookups.places import Gazetteer
@@ -37,7 +38,7 @@ from sdss import parameters as p
 from sdss.candidates import Candidate, find_candidates, largest_place_per_cell
 from sdss.checks import CheckRequest, Tool, check_request, load_tools
 from sdss.claim import Claim
-from sdss.confirmed import (Restriction, clue_restriction, confirmed_area,
+from sdss.confirmed import (ConfirmedArea, Restriction, clue_restriction, confirmed_area,
                             evidence_restriction)
 from sdss.countries import CountryShapes, load_country_shapes
 from sdss.decision_tree import TARGETS, TreeResult, evaluate
@@ -56,14 +57,21 @@ class World:
     country_shapes: CountryShapes
     gazetteer: Gazetteer
     tables: LookupTables
+    place_list: list[Place]    # every cities500 place, to name areas (cases/report.py)
     places: dict[str, Place]   # cell -> its largest place, to name candidate areas
     tools: list[Tool]          # external tools for the check requests
 
     @classmethod
     def load(cls) -> "World":
         gazetteer = Gazetteer()
+        place_list = gazetteer.places()
         return cls(all_cells(), load_cell_countries(), load_country_shapes(), gazetteer,
-                   load_tables(), largest_place_per_cell(gazetteer), load_tools())
+                   load_tables(), place_list, largest_place_per_cell(place_list), load_tools())
+
+    def country_name(self, iso: str | None) -> str:
+        """The English name of a country (ISO-2), or the code itself if unknown."""
+        record = self.tables.countries.get(iso or "")
+        return record["name"] if record else (iso or "unknown")
 
     def hashes(self) -> dict:
         """Hashes of the data files, logged so a case can be re-run on the same data."""
@@ -132,6 +140,7 @@ class CaseSession:
         self.surface: Surface | None = None
         self.candidates: list[Candidate] = []
         self.check_requests: list[CheckRequest] = []
+        self.confirmed: ConfirmedArea | None = None
         self.result: TreeResult | None = None
         self.stopped = False
         self._clue_count = self._evidence_count = 0
@@ -359,7 +368,8 @@ class CaseSession:
 
         restrictions =[item.restriction for item in self.items.values()
                         if item.active and item.restriction is not None]
-        self.result = evaluate(confirmed_area(restrictions), restrictions, self.claim,
+        self.confirmed = confirmed_area(restrictions)
+        self.result = evaluate(self.confirmed, restrictions, self.claim,
                                self.target, self.world.country_shapes, self.stopped)
         record = outcome_record(self.result, self.claim, self.surface, layers, self.world.cells,
                                 self._stream_country("plonk"), self._stream_country("globe"))
@@ -400,14 +410,17 @@ class CaseSession:
 
     def close(self, final_location: str, final_claim: str | None,
               override_reason: str | None = None, override_note: str | None = None) -> None:
-        """The journalist's final verdict; stored apart from the tool's outcome."""
+        """The journalist's final verdict; stored apart from the tool's outcome, with the
+        database entry text made from it (cases/report.py)."""
         outcome = f"outcome:{self._last_outcome_seq()}"  # first: no verdict without an outcome
-        self.db.close(self.case_id, final_location, final_claim, override_reason, override_note)
+        text = entry_text(self, final_location, final_claim, override_reason, override_note)
+        self.db.close(self.case_id, final_location, final_claim, override_reason, override_note,
+                      entry_text=text)
         self.log.append("final_assessment", "journalist", used=[outcome],
                         generated=[{"id": "verdict", "type": "verdict",
                                     "location": final_location, "claim": final_claim,
                                     "override_reason": override_reason,
-                                    "override_note": override_note}])
+                                    "override_note": override_note, "entry_text": text}])
         self.db.save_head(self.case_id, self.log)
 
     def _last_outcome_seq(self) -> int:

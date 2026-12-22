@@ -36,6 +36,7 @@ from pathlib import Path
 
 from cases.config import case_dir
 from cases.database import CaseDatabase
+from cases.report import exit_summary, format_exit
 from cases.session import CaseSession, World
 from clues.evidence import geometry_from_drawing
 from lookups.regions import load_regions
@@ -120,12 +121,14 @@ def run(case_file: Path, folder: Path, world: World | None = None) -> CaseSessio
             label = "evaluate"
         elif "stop" in step:
             print(f"  stop -> {describe(session.stop())}")
+            print("\n" + format_exit(exit_summary(session)) + "\n")
             continue
         elif "close" in step:
             c = step["close"]
             session.close(c["location"], c.get("claim"), c.get("override_reason"),
                           c.get("override_note"))
             print(f"  closed: {c['location']}, claim {c.get('claim')}")
+            print(f"  entry: {session.db.get(session.case_id).entry_text}")
             continue
         else:
             raise ValueError(f"unknown step {step!r}")

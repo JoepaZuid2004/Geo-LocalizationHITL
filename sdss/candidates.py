@@ -21,7 +21,7 @@ own steps.
 from dataclasses import dataclass
 from xml.sax.saxutils import escape
 
-from lookups.places import Gazetteer, Place
+from lookups.places import Place
 from sdss import parameters as p
 from sdss.fusion import Surface, values_at
 from sdss.grid import CellCountries, cell_centre, cell_of, cells_outline, disk
@@ -67,14 +67,15 @@ class Candidate:
         return "area at sea"
 
 
-def largest_place_per_cell(gazetteer: Gazetteer) -> dict[str, Place]:
-    """For every cell with a cities500 place in it: its place with the most inhabitants.
+def largest_place_per_cell(places: list[Place]) -> dict[str, Place]:
+    """For every cell with a place in it: its place with the most inhabitants.
 
-    Built once per session (~200,000 places, about a second). Ties go to the lowest
-    GeoNames id, so the name never depends on the order of the file.
+    places: all cities500 places sorted by GeoNames id (Gazetteer.places()). Built once
+    per session (~200,000 places, under a second). Ties go to the lowest GeoNames id, so
+    the name never depends on the order of the file.
     """
     best: dict[str, Place] = {}
-    for place in gazetteer.places():
+    for place in places:
         cell = cell_of(place.lat, place.lon)
         current = best.get(cell)
         if current is None or place.population > current.population:
