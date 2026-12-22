@@ -1,0 +1,13 @@
+{
+  "_about": "External tools journalists check candidate areas in. Links open the tool's start page only: no coordinates, claim or image in the URL (CLAUDE.md, Evidence from external tools). checks: the kinds of check a tool fits.",
+  "tools": [
+    {"id": "google_street_view", "name": "Google Street View", "url": "https://www.google.com/maps", "checks": ["street_level"]},
+    {"id": "mapillary", "name": "Mapillary", "url": "https://www.mapillary.com/app", "checks": ["street_level"]},
+    {"id": "bing_maps", "name": "Bing Maps", "url": "https://www.bing.com/maps", "checks": ["street_level", "satellite"]},
+    {"id": "google_earth", "name": "Google Earth", "url": "https://earth.google.com/web/", "checks": ["satellite", "terrain"]},
+    {"id": "copernicus_browser", "name": "Copernicus Browser", "url": "https://browser.dataspace.copernicus.eu", "checks": ["satellite"]},
+    {"id": "openstreetmap", "name": "OpenStreetMap", "url": "https://www.openstreetmap.org", "checks": ["map"]},
+    {"id": "peakvisor", "name": "PeakVisor", "url": "https://peakvisor.com", "checks": ["terrain"]},
+    {"id": "suncalc", "name": "SunCalc", "url": "https://www.suncalc.org", "checks": ["sun"]}
+  ]
+}

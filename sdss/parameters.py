@@ -58,6 +58,15 @@ NEAR_CLAIM_MARGIN_KM = 20.0
 INNER_REGION = 0.50
 OUTER_REGION = 0.90
 
+# Candidate areas: the most likely cell of the 50% region plus the region cells within
+# CANDIDATE_RING steps of it (1: at most 7 cells, ~330 km across), then the next most
+# likely cell that neither lies in nor touches an earlier candidate, and so on. Whole
+# groups of touching cells were too large to check: on 15 of 25 validation images one
+# group held nearly all of the 50% region (200-800 cells). N_CANDIDATES are shown per
+# round; the full ranking stays available (e.g. for the RQ4 simulation).
+CANDIDATE_RING = 1
+N_CANDIDATES = 3
+
 # C3 target precision: the largest distance across the confirmed area (km) per level.
 # The "country" level is not a size: the confirmed area must lie within one country.
 PRECISION_KM = {"region": 200.0, "city": 25.0, "exact_spot": 1.0}

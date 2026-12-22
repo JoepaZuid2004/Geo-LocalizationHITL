@@ -41,6 +41,11 @@ def neighbours(cell: str) -> list[str]:
     return sorted(h3.grid_ring(cell, 1))
 
 
+def disk(cell: str, k: int) -> list[str]:
+    """The cell and every cell within k steps of it (k=1: the cell and its neighbours)."""
+    return sorted(h3.grid_disk(cell, k))
+
+
 def cell_polygon(cell: str) -> list[tuple[float, float]]:
     """A cell's outline as a closed ring of (lon, lat), drawable on a web map.
 

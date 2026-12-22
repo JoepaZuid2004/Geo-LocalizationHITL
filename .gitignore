@@ -101,6 +101,8 @@ data/**
 # Preparation scripts and the tables they make (small, derived from public-domain data).
 !data/*.py
 !data/h3/cell_countries_res3.json
+# Links to the external tools journalists check in (our own small table).
+!data/tools.json
 outputs/
 
 # Map tiles

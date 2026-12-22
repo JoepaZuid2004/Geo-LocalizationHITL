@@ -66,5 +66,11 @@ def test_place_fields(gazetteer):
         ("São Paulo", "BR", -23.55, -46.63, 12400000)
 
 
+def test_places_lists_every_place_sorted_by_id(gazetteer):
+    places = gazetteer.places()
+    assert [place.geonameid for place in places] == [1, 2, 3, 4, 5]
+    assert places[1] == gazetteer.find("Sampa", "BR")
+
+
 def test_records_file_hash(gazetteer):
     assert len(gazetteer.sha256) == 64

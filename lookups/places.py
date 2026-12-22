@@ -80,6 +80,17 @@ class Gazetteer:
             self._index[country] = index
         return self._index[country]
 
+    def places(self) -> list[Place]:
+        """Every place in cities500, sorted by GeoNames id (e.g. to index them by grid cell)."""
+        places = []
+        for lines in self._lines.values():
+            for line in lines:
+                f = line.split("\t", 15)
+                places.append(Place(geonameid=int(f[0]), name=f[1], country=f[8],
+                                    lat=float(f[4]), lon=float(f[5]),
+                                    population=int(f[14] or 0)))
+        return sorted(places, key=lambda place: place.geonameid)
+
     def find(self, name: str, country: str) -> Place | None:
         """The place in `country` called `name`; if several, the one with most inhabitants."""
         key = normalise_place_name(name)

@@ -191,7 +191,7 @@ The journalist can dismiss any layer (PLONK, GLOBE, a clue, an external evidence
 
 **Fusion.** Log-linear pooling (Genest & Zidek, 1986): S(c) = Σ wᵢ · log Lᵢ(c), p(c) = exp S(c) / Σ exp S.
 
-**Candidate areas.** Neighbouring cells of the 50% region are grouped, ranked by fused value and named after their largest cities500 place.
+**Candidate areas.** Built around peaks of the search map (`sdss/candidates.py`): the most likely cell of the 50% region plus its neighbouring region cells (at most 7 cells, ~330 km across), then the next most likely cell that neither lies in nor touches an earlier candidate, and so on. Whole groups of touching cells were not used: on 15 of 25 validation images one group held nearly all of the 50% region (200–800 cells, a country or more), which cannot be checked. A candidate is named after the largest cities500 place in its peak cell (else in its area): the largest place in the whole area can lie ~165 km away, in another country. The top 3 are shown per round; the full ranking stays available. Per candidate the journalist can copy the coordinates of that place (a start point for Street View) and save the area's outline as KML (for Google Earth); tool links open the tool's start page only, never with coordinates in the URL. Each candidate gets a fixed check request (`sdss/checks.py`) with the fitting tools from `data/tools.json`.
 
 **Display: no percentages.** Journalists distrust probabilities ("based on what?"), and the fused values are not calibrated probabilities (they depend on minimum values and weights). The map shows 5 colour classes from the cumulative levels (cells holding the top 10% / 25% / 50% / 75% / 90%; the rest uncoloured), with the legend "less likely → more likely"; the 50% and 90% outlines are class boundaries. Candidates are shown as a ranking, explained per source (which layer points where). The interface says "search map" and "most likely areas", not "probability". Internally the maths stays probabilistic, and the evaluation reports calibration.
 
@@ -213,6 +213,7 @@ All parameters live in `sdss/parameters.py`; its hash is logged with every outco
 | Parameter | Value |
 |---|---|
 | Regions (search map, candidates, claim position) | 50% / 90% |
+| Candidate area: ring of neighbours around a peak / candidates shown per round | 1 / 3 |
 | Claim radius (point, place) | 20 km |
 | Near-claim margin (C2) | 20 km beyond the claim area |
 | Minimum value, clue layers | 0.05 |
@@ -267,7 +268,7 @@ Fixed in three protocols under `eval/`:
 
 ## Status
 
-- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling, screening and annotation tools (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`), decision tree and outcome record (`sdss/decision_tree.py`, `sdss/outcome.py`), audit event log and PROV export (`audit/`), case database and the case session that links all parts from the command line (`cases/`, run with `uv run python -m cases.run_case CASE.json`).
+- Done: AI streams (frozen), lookup tables and clue lookups, SDSS grid, layers (PLONK, GLOBE, clues), fusion, map view, benchmark sampling, screening and annotation tools (`eval/`), claim area (`sdss/claim.py`), external-evidence schema and layer (`clues/evidence.py`, `sdss/layers.py`), confirmed area (`sdss/confirmed.py`), decision tree and outcome record (`sdss/decision_tree.py`, `sdss/outcome.py`), audit event log and PROV export (`audit/`), case database and the case session that links all parts from the command line (`cases/`, run with `uv run python -m cases.run_case CASE.json`), candidate areas with KML export and check requests (`sdss/candidates.py`, `sdss/checks.py`, `data/tools.json`; not yet linked into the case session).
 - Next: settle the open decisions below, then build one component at a time.
 - Build order: pipeline end to end from the command line → evaluation → interface last.
 - The tool must be ready in early January 2027, for the journalist sessions in mid-January.
@@ -280,7 +281,6 @@ Don't decide these alone; propose options.
 
 - Which model (not GLOBE; open-weight, open-source licence, fits one A40, deterministic), and its prompt, fixed on validation images before the RQ4 test run.
 - Which rental provider (EU, no data retention) and how the image reaches it.
-- The number of candidates N shown per round.
 
 **Evaluation**
 
