@@ -13,6 +13,10 @@ Layout of a case:
     clue and evidence entry     | AI reviewer (latest review + conversation)
     most likely areas to check (candidates)
     finish (stop, exit summary, final verdict; then the true location if switched on)
+    audit trail (every step, chain check, downloads; app/audit_view.py)
+
+The start page also lists the cases in the database; a stored case opens read-only
+(app/case_list.py).
 
 Streamlit runs this file from top to bottom on every click; what must survive between
 clicks (the open case) lives in st.session_state, and slow things that never change
@@ -36,6 +40,8 @@ import streamlit.components.v1 as components  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 from streamlit_image_coordinates import streamlit_image_coordinates  # noqa: E402
 
+from app.audit_view import audit_panel  # noqa: E402
+from app.case_list import case_list_panel, stored_case_page  # noqa: E402
 from app.case_map import case_map, legend_html  # noqa: E402
 from cases.config import case_dir  # noqa: E402
 from cases.database import CaseDatabase  # noqa: E402
@@ -165,6 +171,8 @@ def new_case_page(world: World) -> None:
     ready = upload is not None and (kind == "none" or claim is not None)
     if st.button("Start case", type="primary", disabled=not ready):
         start_case(world, upload, target, claim, choice, context)
+    st.divider()
+    case_list_panel(get_database())
 
 
 def start_case(world: World, upload, target, claim, choice, context) -> None:
@@ -474,6 +482,7 @@ def closed_page(session: CaseSession) -> None:
         st.image(str(image_path(session)))
     with right:
         map_panel(session, truth)
+    audit_panel(session.db, session.case_id)
     if st.button("Start a new case"):
         st.session_state.clear()
         st.rerun()
@@ -505,12 +514,15 @@ def case_page(session: CaseSession) -> None:
         reviewer_panel(session)
     candidate_panel(session)
     finish_panel(session)
+    audit_panel(session.db, session.case_id)
 
 
 def main() -> None:
     st.set_page_config(page_title="Geo-Localization HITL", layout="wide")
     world = get_world()
-    if "case" in st.session_state:
+    if "viewing" in st.session_state:
+        stored_case_page(get_database(), st.session_state["viewing"])
+    elif "case" in st.session_state:
         case_page(st.session_state["case"])
     else:
         new_case_page(world)
