@@ -39,6 +39,18 @@ These 100 images are not screened and do not need annotation, since calibration 
 
 The validation images are removed from the pool before the test screening order is drawn, and the 1 km minimum distance also applies between validation and test images.
 
+### Loop validation set
+
+Only about 8% of random images have a Tier A or B clue (148 of 1,847 screened test images), so the validation set above holds too few images like the RQ4 test images to fix the AI reviewer's prompt and try out the loop. A separate loop validation set is therefore screened with the rules of section 4, with these differences:
+
+1. **Order per continent.** First the 150 existing validation images, in a seeded random order (their stream outputs exist already). Then, for Africa, Asia, Europe and North America only, the test-pool images that were never screened, starting from the end of the continent's screening order and working backwards. The front of each order stays free, so the test set could still be extended by screening on from where it stopped. Oceania has no unscreened images left, and the last 75 of South America are kept for such an extension; these two continents get only existing validation images.
+2. **Quota and cap.** 8 accepted images per continent, at most 2 per country. If a continent runs out, the shortfall is accepted; the cap is not lifted.
+3. **Never in the test set.** Images taken from the pool for this set are removed from it for good: a later extension of the test set stops before it reaches them. They already lie at least 1 km from every test image (section 3).
+4. **Annotation** follows section 6, including the free-text observations, which are what the AI reviewer is tested with.
+5. The streams run once on the accepted images that do not yet have outputs, with the same settings as for the test set.
+
+The folder is built by `eval/make_loop_validation.py` (seed 0) and screened with the screening app (`--quota 8 --cap 2`).
+
 ## 4. Screening (accepted subset)
 
 1. The target is 25 accepted images per continent (6 × 25 = 150), with at most 5 accepted images per country.
@@ -190,3 +202,4 @@ The loop starts from the stream output, so RQ4 depends on RQ3. Images with a che
 | 2026-12-15 | Sections 6 and 10: no boxes; lookup values chosen from or checked against the tables; area-code-only phone numbers keep an empty value; free-text observations per image; web search explicitly excluded | Boxes are not used by the RQ4 simulation; checked values prevent silent non-matches; observations give the reviewer test the journalist's own reading of the image. Looking up a shop or brand is an external check, which RQ4 models in its check steps, so doing it during annotation would credit the clues with that work. Made before any image was annotated; no sampling, screening or acceptance rule changed. |
 | 2026-12-18 | Section 11, point 4: RQ3 headline pooled instead of the unweighted continent mean; per-continent results descriptive only | Supervisor feedback: testing per continent reduces sample size and power. Follows rq3_protocol.md version 2. No sampling, screening or acceptance rule changed; no result on test images had been computed or looked at. |
 | 2026-12-19 | Section 11, point 1: RQ3 reported on two sets (screened, accepted); rejected images only as the comparison group for the selection effect | Follows rq3_protocol.md version 3. No sampling, screening or acceptance rule changed; no result on test images had been computed or looked at. |
+| 2026-12-23 | Section 3: loop validation set added (existing validation images, then unscreened pool images from the end of the order; 8 per continent, at most 2 per country) | The random validation images have almost no clues to annotate, so the reviewer prompt and the loop could not be tried on images like the RQ4 test images. Written before any image of this set was screened; the test set, its screening and its annotation are unchanged, and no result on test images had been computed or looked at. |

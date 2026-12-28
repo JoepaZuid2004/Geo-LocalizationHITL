@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from eval.screening import KEYS, QUOTA, Screening, read_countries, read_order
+from eval.screening import COUNTRY_CAP, KEYS, QUOTA, Screening, read_countries, read_order
 
 PAGE = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Screening</title>
@@ -111,11 +111,11 @@ def make_handler(screening: Screening, images: Path):
             if item is None and mode == "previous":
                 return {"bar": "", "banner": "Nothing to correct yet.", "missing": True}
             if item is None:
-                lines = [f"{NAMES[c]}: {p['accepted']}/{QUOTA} accepted, {p['screened']} screened"
-                         for c, p in screening.progress().items()]
+                lines = [f"{NAMES[c]}: {p['accepted']}/{screening.quota} accepted, "
+                         f"{p['screened']} screened" for c, p in screening.progress().items()]
                 return {"done": True, "bar": "Screening finished.", "banner": " | ".join(lines)}
             p = screening.progress()[item.continent]
-            bar = (f"{NAMES[item.continent]}: {p['accepted']}/{QUOTA} accepted, "
+            bar = (f"{NAMES[item.continent]}: {p['accepted']}/{screening.quota} accepted, "
                    f"{p['screened']} screened, {p['left']} left")
             banner = ("Correcting the PREVIOUS image: choose its new decision (Esc = cancel)"
                       if mode == "previous" else "")
@@ -145,12 +145,17 @@ def main() -> int:
     parser.add_argument("--benchmark-dir", type=Path, required=True)
     parser.add_argument("--annotator", default="A1", help="who screens; logged with every row")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--quota", type=int, default=QUOTA,
+                        help=f"accepted images per continent (test set: {QUOTA})")
+    parser.add_argument("--cap", type=int, default=COUNTRY_CAP,
+                        help=f"accepted images per country (test set: {COUNTRY_CAP})")
     args = parser.parse_args()
 
     folder = args.benchmark_dir
     screening = Screening(read_order(folder / "screening_order.csv"),
                           read_countries(folder / "pool.csv"),
-                          folder / "screening_log.csv", args.annotator)
+                          folder / "screening_log.csv", args.annotator,
+                          quota=args.quota, cap=args.cap)
     server = HTTPServer(("127.0.0.1", args.port),
                         make_handler(screening, folder / "screening_images"))
     url = f"http://127.0.0.1:{args.port}"

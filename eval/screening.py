@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+# The test screening's values (§4.1). The loop validation set uses smaller ones (§3,
+# "Loop validation set"), passed to Screening.
 QUOTA = 25
 COUNTRY_CAP = 5
 CONTINENTS = ("AF", "AS", "EU", "NA", "OC", "SA")
@@ -54,8 +56,12 @@ class Screening:
     """The state of one annotator's screening, rebuilt from the log at every start."""
 
     def __init__(self, order: list[Item], countries: dict[str, str], log_path: Path,
-                 annotator: str) -> None:
+                 annotator: str, quota: int | None = None, cap: int | None = None) -> None:
         self.order = order
+        # Read here rather than as default arguments, so the module values count at the
+        # moment a screening starts (the tests change them).
+        self.quota = QUOTA if quota is None else quota
+        self.cap = COUNTRY_CAP if cap is None else cap
         self.countries = countries
         self.log_path = log_path
         self.annotator = annotator
@@ -81,7 +87,7 @@ class Screening:
     def current(self) -> Item | None:
         """The next image to screen, or None when every continent is finished."""
         for continent in CONTINENTS:
-            if self.accepted(continent) >= QUOTA:
+            if self.accepted(continent) >= self.quota:
                 continue
             for item in self.order:
                 if item.continent == continent and item.id not in self.recorded:
@@ -96,7 +102,7 @@ class Screening:
         if decision == "ACCEPT":
             # A correction must not count the image's own earlier acceptance.
             country = self.countries[image_id]
-            if self.accepted_in_country(country, leave_out=image_id) >= COUNTRY_CAP:
+            if self.accepted_in_country(country, leave_out=image_id) >= self.cap:
                 recorded = "COUNTRY_CAP"
         item = self.by_id[image_id]
         row = {"time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
