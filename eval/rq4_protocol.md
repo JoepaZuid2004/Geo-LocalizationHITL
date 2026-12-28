@@ -135,6 +135,22 @@ Runs 3 and 4 against run 2, on the same images:
 | Bootstrap | 0 |
 | Reviewer inference | 0 |
 
+## 8. Sample size and power
+
+The 148 accepted images were fixed by the sampling protocol before any stream was run. Power is assessed as a sensitivity analysis, in the same way as the RQ3 protocol, section 8: the smallest effect each test detects with 80% power at α = 0.05, two-sided, about 2.80 standard errors.
+
+| Test | Images | Smallest detectable effect | Basis |
+|---|---|---|---|
+| Checks until found, pairs of stages or runs (Wilcoxon) | 148 | d = 0.24 | 2.80 / √(0.955 n) |
+| Found within five checks; region contains the truth; first suggestion within the claim area (McNemar) | 148 | 10–13 percentage points | 2.80 · √(ψ / n) (Connor, 1987), assuming the two conditions differ on ψ = 20–30% of the images |
+| False-support rate, if no false claim ends *Supported* | 148 | 95% upper bound 2% | rule of three, 3 / n (Hanley & Lippman-Hand, 1983) |
+| The same, per false-claim distance | 37 | 95% upper bound 8% | 3 / n |
+
+- The Holm–Bonferroni correction raises these effects by up to about 15% for the first test of a set.
+- The simulation detects medium effects: for example, the reviewer must raise the share found within five checks by at least 10 to 13 percentage points to be detected reliably. A smaller real gain may not reach significance; it is then reported as inconclusive, with its confidence interval, not as evidence of no effect.
+- Results per false-claim distance and per continent stay descriptive (37 and 23–25 images).
+- ψ is estimated on the validation set before the test run (how often the clues or the reviewer change whether the truth is found). If it differs clearly from 20–30%, the table is recomputed and the change logged here before any loop run on test images.
+
 ## Change log
 
 | Date | Change | Reason |
@@ -144,3 +160,4 @@ Runs 3 and 4 against run 2, on the same images:
 | 2026-12-13 | Section 3: a check is one grid cell instead of a candidate area; a miss is a moderate instead of a strong area ruled out; at most 5 instead of 10 checks; a cell is never checked twice | A candidate area can be too large to search in one check; not finding a place does not prove it is absent; fewer checks because of time constraints. No loop output had been looked at. |
 | 2026-12-13 | Section 4.2: "Located correct" removed from the simulation measures | In the simulation the match is placed on the truth, so *Located* is always correct; correctness is measured in the sessions (section 5). |
 | 2026-12-20 | Version 2. Simulation only: the journalist sessions move to the user evaluation (qualitative, outside this protocol). 148 instead of 150 images. The AI reviewer joins the simulation: it chooses each check (with a fallback to the highest-scoring cell) and receives the annotated observations; the observation step without effect is removed. Four runs per image (without reviewer; with reviewer without claim; with the true / the false claim as context). Measures: checks until found across streams → clues → reviewer as the main measure, with Friedman / Cochran's Q before Wilcoxon / McNemar as in RQ3; narrowing by the clues; precision and recall of *Supported* added; reviewer bias on the first suggestion per image; reviewer behaviour and clue errors. Removed: loop vs streams on city precision (trivial: the streams never locate), distance from the top candidate, the observations crop (no boxes are recorded). Section 6 added: the reviewer, not GLOBE | Supervisor feedback: an MSc thesis cannot do both user research and computational research properly, so RQ4 is evaluated computationally and the journalist part becomes a qualitative showcase. The reviewer is part of the loop RQ4 asks about and the only component that can use the clues without a lookup table and the free-text observations. Tests follow the RQ3 protocol. Screening and annotation were complete; no loop or reviewer run on test images had been made, and no result on test images had been looked at. |
+| 2026-12-28 | Section 8 added: sample size and power (sensitivity analysis: smallest effect detectable with 80% power per test; rule of three for the false-support rate) | Supervisor feedback: show that the tests have enough power for the fixed sample size, decided before the analysis. No loop or reviewer run on test images had been made. |
