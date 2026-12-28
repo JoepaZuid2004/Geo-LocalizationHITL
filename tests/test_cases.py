@@ -188,3 +188,11 @@ def test_config_refuses_a_folder_inside_the_repo(tmp_path):
 def test_missing_config_says_what_to_write(tmp_path):
     with pytest.raises(FileNotFoundError, match="case_dir ="):
         case_dir(tmp_path / "config.local.toml")
+
+
+def test_tests_never_use_the_real_config():
+    # tests/conftest.py points the config to a temporary file before anything imports
+    # cases/config.py; if that ever breaks, tests would touch the real case data.
+    from cases.config import CONFIG_FILE
+    assert CONFIG_FILE.name == "config.test.toml"
+    assert case_dir().parent == CONFIG_FILE.parent  # the temporary test folder

@@ -55,6 +55,8 @@ from lookups.clues import CLUE_TYPES  # noqa: E402
 from reviewer.client import load_reviewer_config  # noqa: E402
 from reviewer.parse import strip_thought  # noqa: E402
 from reviewer.review import run_review  # noqa: E402
+# The same words as in the reviewer's summary: it must read what the journalist reads.
+from reviewer.summary import SHARE_WORDS  # noqa: E402
 from sdss.candidates import candidate_kml  # noqa: E402
 from sdss.claim import (claim_from_country, claim_from_place, claim_from_point,  # noqa: E402
                         claim_from_region)
@@ -72,7 +74,6 @@ REASON_WORDS = {"insufficient": "nothing confirmed yet",
                 "imprecise": "something is confirmed, but not yet as precisely as needed",
                 "consistent": "the confirmed area overlaps the claim, but is not precise enough",
                 "conflicting": "the confirmed evidence conflicts: dismiss or correct one piece"}
-SHARE_WORDS = [(0.5, "most"), (0.2, "many"), (0.05, "some")]
 MAP_HEIGHT = 520
 
 

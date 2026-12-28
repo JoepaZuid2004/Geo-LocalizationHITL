@@ -49,7 +49,7 @@ def run_with(case) -> AppTest:
     return app.run()
 
 
-def test_new_case_page_shows_the_form():
+def test_new_case_page_shows_the_form(world):  # world: skipped without the world data
     app = AppTest.from_file(APP, default_timeout=120).run()
     assert not app.exception
     assert app.title[0].value == "New case"

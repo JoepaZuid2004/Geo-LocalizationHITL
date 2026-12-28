@@ -8,13 +8,18 @@ repo (CLAUDE.md, Hard constraints), so their folder is set per machine:
 
 TOML rather than YAML because Python reads TOML with its standard library (tomllib),
 so no extra dependency is needed.
+
+The environment variable GEOHITL_CONFIG points to another config file instead. The tests
+use it (tests/conftest.py), so they never read or write the real case data on this
+machine and give the same result on a fresh clone.
 """
 
+import os
 import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-CONFIG_FILE = REPO / "config.local.toml"
+CONFIG_FILE = Path(os.environ.get("GEOHITL_CONFIG") or REPO / "config.local.toml")
 
 
 def case_dir(config_file: Path = CONFIG_FILE) -> Path:
