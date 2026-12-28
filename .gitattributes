@@ -1,0 +1,4 @@
+# Scripts that run on Linux (HPC, rented GPU) keep Linux line endings, also in a Windows
+# checkout: bash stops on Windows line endings ("$'\r': command not found").
+*.sh text eol=lf
+*.sbatch text eol=lf
