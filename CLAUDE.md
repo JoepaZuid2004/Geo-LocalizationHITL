@@ -116,7 +116,7 @@ The AI model inside the loop. It never decides.
 - **In the evaluation**: the simulated journalist of RQ4 follows the reviewer's suggested area for each check (with a fallback to the highest-scoring cell), and RQ4 measures what it adds, how often it just follows a stream, and whether a claim shared as context pulls its suggestions (rq4_protocol.md). How journalists use it is described qualitatively in the user evaluation.
 - **Model**: an open-weight vision-language model with an open-source licence and its own review prompt (versioned in `prompts/`); not GLOBE, whose fine-tuning targets location prediction rather than following a structured review prompt. A model not built on Qwen2.5-VL would also be more independent of GLOBE. Chosen: **Gemma 4 12B-it** (Apache 2.0, BF16 on one A40, not built on Qwen), mainly for its instruction following (IFEval 97 against 77 for Ministral 3 14B, the fallback). Smoke test on 5 validation images (`pilot/reviewer_smoke.py`, prompt `reviewer_v1`): 3 runs per image gave identical answers, all sections in order, never "strong", always an "Area to check" line, 10–15 s per answer; what it describes is nearly always visible in the image. Seen problems for the next prompt version: area names that cannot be resolved (macro-regions such as "Maghreb", two names in one line), suggested items that repeat where a model points instead of resting on a visible feature, a best guess that follows PLONK's sample count, and mentioning a person's clothing.
 - **Settings**: fixed (temperature 0, seed 0), on an A40, model version and prompt hash logged with every call.
-- **Where it runs**: the streams run as HPC batch jobs, but the loop needs answers within a session. During the journalist sessions the reviewer (and the streams, for new images) runs on a rented A40 GPU, the same GPU type as in the evaluation.
+- **Where it runs**: the streams run as HPC batch jobs, but the loop needs answers within a session. During the journalist sessions the reviewer (and the streams, for new images) runs on a rented A40 GPU at NETWAYS (Nuremberg, OpenStack, GDPR), the same GPU type as in the evaluation. The app reaches it only through an SSH tunnel, so the reviewer's endpoint stays a local address (`http://127.0.0.1`) and the image travels encrypted inside the tunnel.
 - **Risk**: the pilot showed that GLOBE invents structured clues, and AI-suggested evidence invites automation bias. Suggestions are shown as unverified hints, and the evaluation should measure how often they are right.
 
 ## Evidence
@@ -280,7 +280,7 @@ Don't decide these alone; propose options.
 **AI reviewer**
 
 - Its prompt (next version after the smoke test), fixed on validation images with clues before the RQ4 test run.
-- Which rental provider (EU, no data retention) and how the image reaches it.
+- The rented GPU at NETWAYS is a proof of concept with test images only, so no data-processing agreement; the instance and its disk are deleted after each session day.
 
 **Evaluation**
 
@@ -340,5 +340,5 @@ A proposal; update this section when it changes.
 | `eval/` | benchmark builder and evaluation runs |
 | `data/` | preparation scripts and small tables with licence notes (large data gitignored) |
 | `prompts/` | versioned prompt files |
-| `jobs/` | SLURM scripts for the UT-ITC cluster |
+| `jobs/` | SLURM scripts for the UT-ITC cluster; setup and start scripts for the rented GPU (`rented_gpu_*.sh`) |
 | `tests/` | tests |

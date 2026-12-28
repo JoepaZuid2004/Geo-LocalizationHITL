@@ -12,6 +12,9 @@ from dataclasses import dataclass, field
 
 SECTIONS = ["Known so far", "Possibly overlooked", "Suggested evidence", "Next check",
             "Best guess"]
+# From reviewer_v2 on, the answer starts with a reply to the journalist's last message.
+# Optional, so answers to reviewer_v1 still parse.
+ANSWER_SECTION = "Answer to the journalist"
 SUGGESTION_KINDS = {"location match": "location_match", "area ruled out": "area_ruled_out",
                     "supporting region": "supporting_region"}
 SUGGESTION_STRENGTHS = ("weak", "moderate")
@@ -45,7 +48,9 @@ class NextCheck:
 
 @dataclass(frozen=True)
 class Review:
-    """The parsed answer. sections_ok: all five headings, in order."""
+    """The parsed answer. sections_ok: all five required headings, in order (and the
+    answer to the journalist, if there, before them). answer_to_journalist: "" if there
+    is none or there was no message."""
 
     known: str
     overlooked: list[str]
@@ -55,6 +60,7 @@ class Review:
     best_guess: str
     sections_ok: bool
     missing_sections: list[str] = field(default_factory=list)
+    answer_to_journalist: str = ""
 
 
 def strip_thought(text: str) -> str:
@@ -65,14 +71,16 @@ def strip_thought(text: str) -> str:
 def split_sections(text: str) -> tuple[dict[str, str], list[str], bool]:
     """Heading -> body text, the missing headings, and whether all are there in order."""
     positions = {}
-    for name in SECTIONS:
+    for name in [ANSWER_SECTION, *SECTIONS]:
         match = re.search(rf"^##\s*{re.escape(name)}\s*$", text,
                           flags=re.MULTILINE | re.IGNORECASE)
         if match:
             positions[name] = match
     missing = [name for name in SECTIONS if name not in positions]
     found = sorted(positions.items(), key=lambda item: item[1].start())
-    in_order = not missing and [name for name, _ in found] == SECTIONS
+    order = [name for name, _ in found]
+    in_order = not missing and [n for n in order if n != ANSWER_SECTION] == SECTIONS \
+        and (ANSWER_SECTION not in order or order[0] == ANSWER_SECTION)
     bodies = {}
     for i, (name, match) in enumerate(found):
         end = found[i + 1][1].start() if i + 1 < len(found) else len(text)
@@ -121,7 +129,11 @@ def parse_review(text: str) -> Review:
         else:
             suggestions.append(item)
     next_body = bodies.get("Next check", "")
+    reply = bodies.get(ANSWER_SECTION, "")
+    if reply.lstrip("- ").rstrip(".").lower() == "no message":
+        reply = ""
     return Review(
+        answer_to_journalist=reply,
         known=bodies.get("Known so far", ""),
         overlooked=bullet_lines(bodies.get("Possibly overlooked", "")),
         suggestions=suggestions,

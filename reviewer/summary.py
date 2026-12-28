@@ -17,6 +17,8 @@ from sdss.grid import cell_of
 
 # How a share of PLONK's samples is described: no percentages, like the interface.
 SHARE_WORDS = [(0.5, "most"), (0.2, "many"), (0.05, "some")]
+# Above this many countries the confirmed area is described by its count only.
+MAX_LISTED_COUNTRIES = 8
 
 TARGET_WORDS = {"country": "the country", "region": "the region (within about 200 km)",
                 "city": "the city (within about 25 km)", "exact_spot": "the exact spot"}
@@ -160,7 +162,13 @@ def _confirmed_lines(session: CaseSession) -> list[str]:
         pairs = "; ".join(f"{a} and {b}" for a, b in result.conflicts) or "see the evidence"
         return [f"Confirmed area: the confirmed evidence conflicts ({pairs})."]
     measures = result.measures
-    countries = ", ".join(_name(session, c) for c in measures.get("countries", []))
+    isos = measures.get("countries", [])
+    if len(isos) > MAX_LISTED_COUNTRIES:
+        # A driving-side clue alone confirms dozens of countries across the world: a list
+        # and a width of ~20,000 km would only bury the rest of the summary.
+        return [f"Confirmed area: still {len(isos)} countries; the clues so far only rule "
+                "out the others."]
+    countries = ", ".join(_name(session, c) for c in isos)
     lines = [f"Confirmed area: about {measures['largest_km']:.0f} km across, in {countries}."]
     if result.location == "located":
         lines.append("The confirmed area meets the precision the journalist needs.")

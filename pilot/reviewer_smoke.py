@@ -103,6 +103,8 @@ def main() -> int:
     parser.add_argument("--model-dir", type=Path, required=True, help="to log its commit")
     parser.add_argument("--gpu-name", help="logged only")
     parser.add_argument("--prompt", type=Path, default=DEFAULT_PROMPT)
+    parser.add_argument("--repeats", type=int, default=REPEATS,
+                        help="runs per image; 2 is enough to see whether answers repeat")
     args = parser.parse_args()
 
     system_prompt = args.prompt.read_text(encoding="utf-8").strip()
@@ -112,7 +114,7 @@ def main() -> int:
         image = args.images / f"{summary_file.stem}.jpg"
         summary = summary_file.read_text(encoding="utf-8").strip()
         answers = []
-        for run in range(1, REPEATS + 1):
+        for run in range(1, args.repeats + 1):
             start = time.time()
             response = ask_reviewer(image, summary, system_prompt, args.base_url,
                                     args.model_name)

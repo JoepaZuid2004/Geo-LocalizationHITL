@@ -63,6 +63,23 @@ def test_none_means_no_lines_and_a_missing_section_is_reported():
     assert review.next_check.area == ""
 
 
+def test_the_v2_answer_section_is_read_and_v1_answers_still_parse():
+    v2 = ANSWER.replace("## Known so far", "## Answer to the journalist\n"
+                        "The sign reads ΟΔΟΣ (Greek: street); fairly sure.\n\n## Known so far")
+    review = parse_review(v2)
+    assert review.sections_ok
+    assert review.answer_to_journalist.startswith("The sign reads ΟΔΟΣ")
+    assert parse_review(ANSWER).answer_to_journalist == ""  # v1: no such section
+    no_message = ANSWER.replace("## Known so far",
+                                "## Answer to the journalist\n- No message.\n\n## Known so far")
+    assert parse_review(no_message).answer_to_journalist == ""
+
+
+def test_the_answer_section_must_come_first():
+    late = ANSWER + "\n## Answer to the journalist\nToo late.\n"
+    assert not parse_review(late).sections_ok
+
+
 @pytest.mark.parametrize("line", [
     "type: guess | place: Rome, Italy | strength: weak | feature: x | check: y",  # unknown type
     "type: location match | place: Rome, Italy | strength: weak | feature: x",    # no check

@@ -82,6 +82,14 @@ def test_dismissed_layers_show_the_reason_instead_of_their_content(session):
     assert "[dismissed by the journalist: imported sign]" in text
 
 
+def test_a_confirmed_area_of_many_countries_is_given_as_a_count(session):
+    session.add_clue("driving_side", "LEFT")  # fits dozens of countries
+    session.evaluate()
+    text = build_summary(session, 1)
+    assert "Confirmed area: still" in text and "countries; the clues so far" in text
+    assert "Australia" not in text  # not listed one by one
+
+
 def test_confirmed_area_after_a_strong_match(session):
     session.add_evidence("location_match", circle(*ATHENS, 2), "Google Street View", "strong")
     session.evaluate()
