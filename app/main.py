@@ -475,7 +475,7 @@ def truth_panel(session: CaseSession):
 
 def closed_page(session: CaseSession) -> None:
     st.success("Case closed. Database entry:")
-    st.write(get_database().get(session.case_id).entry_text)
+    st.write(session.db.get(session.case_id).entry_text)
     truth = truth_panel(session)
     left, right = st.columns(2)
     with left:
