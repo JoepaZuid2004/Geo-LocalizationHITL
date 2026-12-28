@@ -52,7 +52,9 @@ from cases.streams import load_stream_config, stream_results  # noqa: E402
 from cases.truth import distance_to_km, find_truth, truth_settings  # noqa: E402
 from clues.evidence import KINDS, STRENGTHS, geometry_from_drawing  # noqa: E402
 from lookups.clues import CLUE_TYPES  # noqa: E402
-from lookups.regions import load_regions  # noqa: E402
+from reviewer.client import load_reviewer_config  # noqa: E402
+from reviewer.parse import strip_thought  # noqa: E402
+from reviewer.review import run_review  # noqa: E402
 from sdss.candidates import candidate_kml  # noqa: E402
 from sdss.claim import (claim_from_country, claim_from_place, claim_from_point,  # noqa: E402
                         claim_from_region)
@@ -83,7 +85,7 @@ def get_world() -> World:
 
 @st.cache_resource(show_spinner="Loading regions...")
 def get_regions():
-    return load_regions()
+    return get_world().regions  # loaded once, shared with the reviewer's area names
 
 
 @st.cache_resource
@@ -362,22 +364,107 @@ def model_side(session: CaseSession) -> None:
                     act(session, lambda stream=stream: session.dismiss(stream, reason))
 
 
+def ask_reviewer(session: CaseSession, config) -> None:
+    """One review round; the context goes along only if the journalist ticked the box."""
+    context = None
+    if st.session_state.get("share_context"):
+        context = session.log.entities["context@v1"]["text"] or None
+    try:
+        with st.spinner("The AI reviewer is looking (10–20 s)..."):
+            run_review(session, config, context)
+    except (OSError, ValueError) as error:  # URLError is an OSError: tunnel not open
+        st.session_state["reviewer_error"] = (f"The reviewer could not be reached at "
+                                              f"{config.base_url}: {error}")
+    else:
+        st.session_state.pop("reviewer_error", None)
+
+
 def reviewer_panel(session: CaseSession) -> None:
+    config = load_reviewer_config()
     with st.container(border=True):
         st.subheader("AI reviewer")
-        # The latest review comes first, so it can be read before anything else.
-        st.info("Not connected yet. Its latest review will appear here: what is known so "
-                "far, what may have been overlooked, suggested evidence, the next check and "
-                "its best guess. Its suggestions are unverified hints.")
-        chat = st.container(height=220)
+        st.caption("Its answers are unverified hints: only what you accept counts.")
+        if config is None:
+            st.info("Not connected: no [reviewer] section in config.local.toml. Your "
+                    "messages are still logged.")
+        else:
+            left, right = st.columns([1, 1])
+            right.checkbox("Share the case context with it", key="share_context",
+                           help="Logged with every review. Without it the reviewer sees "
+                                "only the image and the case so far, never the claim.")
+            if left.button("Ask the reviewer", type="primary", key="ask_reviewer"):
+                ask_reviewer(session, config)
+                st.rerun()
+        if st.session_state.get("reviewer_error"):
+            st.error(st.session_state["reviewer_error"])
+        chat = st.container(height=320)
         for message in session.messages:
-            with chat.chat_message("user" if message["role"] == "journalist" else "assistant"):
-                st.write(message["text"])
+            if message["role"] == "journalist":
+                chat.chat_message("user").write(message["text"])
+            else:
+                chat.chat_message("assistant").markdown(strip_thought(message["text"]))
         with st.form("message_form", clear_on_submit=True):
             text = st.text_area("Message to the reviewer (a question, an observation, a "
                                 "correction)", height=80)
             if st.form_submit_button("Send"):
-                act(session, lambda: session.message_reviewer(text))
+                try:
+                    session.message_reviewer(text)
+                except ValueError as error:
+                    st.error(str(error))
+                    return
+                if config is not None:
+                    ask_reviewer(session, config)  # it answers the message right away
+                st.rerun()
+        if session.reviews:
+            suggestion_panel(session)
+
+
+SUGGESTION_WORDS = {"location_match": "Location match", "area_ruled_out": "Area ruled out",
+                    "supporting_region": "Supporting region"}
+
+
+def suggestion_panel(session: CaseSession) -> None:
+    """The latest review's suggestions, each with an Accept button (UR1: the journalist
+    decides, and may change the strength, also to strong)."""
+    round_no = len(session.reviews)
+    latest = session.reviews[-1]
+    review = latest["review"]
+    accepted = st.session_state.setdefault("accepted_suggestions", set())
+    st.markdown(f"**Suggestions from review {round_no}**")
+    if not review.suggestions:
+        st.caption("No suggested evidence in this review.")
+    for i, (item, area) in enumerate(zip(review.suggestions, latest["suggestion_areas"])):
+        key = f"{round_no}:{i}"
+        with st.container(border=True):
+            st.markdown(f"**{SUGGESTION_WORDS[item.kind]}**: {item.place}  \n"
+                        f"rests on: {item.feature}  \ncheck: {item.check}")
+            if area is None:
+                st.caption("Not found on the map: add it yourself as evidence if it holds.")
+                continue
+            st.caption(f"On the map as: {area.label}")
+            if key in accepted:
+                st.caption("Accepted.")
+                continue
+            strength_col, button_col = st.columns([1, 1])
+            strength = strength_col.selectbox("Strength", STRENGTHS,
+                                              index=STRENGTHS.index(item.strength),
+                                              key=f"strength_{key}")
+            if button_col.button("Accept", key=f"accept_{key}"):
+                accepted.add(key)
+                act(session, lambda: session.accept_suggestion(round_no, i, strength))
+    for line in review.unreadable:
+        st.caption(f"Not in the expected format, so not offered: {line}")
+    next_check = review.next_check
+    if next_check.area:
+        where = latest["area"].label if latest["area"] else "not found on the map"
+        st.markdown(f"**Next check**: {next_check.area} ({where}) with {next_check.tool or '?'}")
+        key = f"{round_no}:area"
+        if latest["area"] is not None and key not in accepted:
+            if st.button("Use the area to check as a weak supporting region", key=f"area_{key}"):
+                accepted.add(key)
+                act(session, lambda: session.accept_area(round_no))
+    if review.best_guess:
+        st.caption(f"Its best guess (a hint, never put on the map): {review.best_guess}")
 
 
 # --- below: candidates and finish --------------------------------------------------------

@@ -16,8 +16,10 @@ Every step goes to the case's event log (audit/events.py) and the case database 
 the log's head and the latest outcome (cases/database.py). The same class will serve the
 interface and the RQ4 simulated journalist, so all three run the same code.
 
-The AI reviewer is only partly part of it: the journalist's messages to it are logged
-(message_reviewer); the reviewer call itself comes later (its input: reviewer/summary.py).
+The AI reviewer: the journalist's messages to it are logged (message_reviewer); a review
+round is run by reviewer/review.py and recorded here (record_review); a suggestion counts
+only once the journalist accepts it (accept_suggestion, accept_area), and then becomes
+evidence like any other, attributed to the reviewer.
 """
 
 import hashlib
@@ -25,6 +27,7 @@ import json
 import shutil
 from collections import Counter
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from audit.events import EventLog
@@ -33,6 +36,7 @@ from cases.report import entry_text
 from clues.evidence import ExternalEvidence
 from lookups.clues import CLUE_TYPES, clue_to_countries
 from lookups.places import Gazetteer
+from lookups.regions import Regions, load_regions
 from lookups.tables import LookupTables, load_tables
 from lookups.places import Place
 from sdss import parameters as p
@@ -68,6 +72,12 @@ class World:
         place_list = gazetteer.places()
         return cls(all_cells(), load_cell_countries(), load_country_shapes(), gazetteer,
                    load_tables(), place_list, largest_place_per_cell(place_list), load_tools())
+
+    @cached_property
+    def regions(self) -> Regions:
+        """Admin-1 regions, loaded on first use only (a few seconds): needed for region
+        claims and the reviewer's area names, not for every case."""
+        return load_regions()
 
     def country_name(self, iso: str | None) -> str:
         """The English name of a country (ISO-2), or the code itself if unknown."""
@@ -139,12 +149,17 @@ class CaseSession:
         self.globe_result: dict | None = None       # GLOBE's parsed answer, for the reviewer
         self.plonk_countries: Counter = Counter()   # ISO-2 (or "sea") -> number of samples
         self.surface: Surface | None = None
+        self.surface_id: str | None = None          # its entity in the log
         self.candidates: list[Candidate] = []
         self.check_requests: list[CheckRequest] = []
         self.confirmed: ConfirmedArea | None = None
         self.result: TreeResult | None = None
         # The conversation with the AI reviewer: {"role": "journalist" | "reviewer", "text"}.
         self.messages: list[dict] = []
+        self.message_ids: list[str] = []            # the journalist's messages in the log
+        # Review rounds: {"entity", "answer", "review" (reviewer.parse.Review), "area" and
+        # "suggestion_areas" (resolved Claim or None)}.
+        self.reviews: list[dict] = []
         self.stopped = False
         self._clue_count = self._evidence_count = 0
 
@@ -279,14 +294,17 @@ class CaseSession:
                         data={"tables": self.world.tables.hashes})
 
     def add_evidence(self, kind: str, geometry, source: str, strength: str, note: str = "",
-                     from_reviewer: bool = False) -> Item:
-        """External evidence (location match / area ruled out / supporting region)."""
+                     from_reviewer: bool = False, used: list[str] | None = None) -> Item:
+        """External evidence (location match / area ruled out / supporting region).
+
+        used: entities it rests on, e.g. the review whose suggestion was accepted.
+        """
         self._evidence_count += 1
         evidence = ExternalEvidence(self._evidence_count, 1, kind, geometry, source, strength,
                                     note, from_reviewer=from_reviewer)
         item = self._evidence_item(evidence)
         self.log.append("accept_suggestion" if from_reviewer else "add_evidence", "journalist",
-                        generated=[self._evidence_entity(item, evidence)],
+                        used=used, generated=[self._evidence_entity(item, evidence)],
                         attributed_to=["ai_reviewer"] if from_reviewer else None)
         self.items[item.name] = item
         return item
@@ -352,11 +370,79 @@ class CaseSession:
         text = text.strip()
         if not text:
             raise ValueError("empty message")
-        n = sum(1 for m in self.messages if m["role"] == "journalist") + 1
+        entity = f"message:{len(self.message_ids) + 1}"
         self.messages.append({"role": "journalist", "text": text})
+        self.message_ids.append(entity)
         self.log.append("message_reviewer", "journalist",
-                        generated=[{"id": f"message:{n}", "type": "message", "text": text}])
+                        generated=[{"id": entity, "type": "message", "text": text}])
         self.db.save_head(self.case_id, self.log)
+
+    def record_review(self, input_text: str, answer: dict, review, area,
+                      suggestion_areas: list, plan: dict, context_shared: bool) -> str:
+        """Log one review round (reviewer/review.py runs it); returns its entity id.
+
+        input_text: what the reviewer read after the image (summary + messages), stored
+        so the call can be repeated exactly. answer: the client's reply (answer text,
+        finish reason, usage, duration). review: the parsed answer. area and
+        suggestion_areas: the resolved names (a Claim, or None for "no area").
+        """
+        entity = f"review:{len(self.reviews) + 1}"
+        used = ["image", self.surface_id, *self.message_ids]
+        if context_shared:
+            used.append("context@v1")
+
+        def area_record(claim) -> dict:
+            return {"kind": claim.kind, "label": claim.label, "country": claim.country,
+                    "source": claim.source} if claim else {"kind": "no area"}
+
+        suggestions = [{"kind": s.kind, "place": s.place, "strength": s.strength,
+                        "feature": s.feature, "check": s.check, "area": area_record(a)}
+                       for s, a in zip(review.suggestions, suggestion_areas)]
+        self.log.append("ai_review", "ai_reviewer", used=used, plan=plan,
+                        generated=[{"id": entity, "type": "review", "input_text": input_text,
+                                    "answer": answer["answer"],
+                                    "sections_ok": review.sections_ok,
+                                    "suggestions": suggestions,
+                                    "unreadable": review.unreadable,
+                                    "next_check": {"area_text": review.next_check.area,
+                                                   "tool": review.next_check.tool,
+                                                   "area": area_record(area)},
+                                    "best_guess": review.best_guess}],
+                        data={"context_provided": context_shared,
+                              "finish_reason": answer.get("finish_reason"),
+                              "usage": answer.get("usage"),
+                              "duration_s": answer.get("duration_s")})
+        self.reviews.append({"entity": entity, "answer": answer["answer"], "review": review,
+                             "area": area, "suggestion_areas": suggestion_areas})
+        self.messages.append({"role": "reviewer", "text": answer["answer"]})
+        self.db.save_head(self.case_id, self.log)
+        return entity
+
+    def accept_suggestion(self, round_no: int, index: int, strength: str | None = None) -> Item:
+        """The journalist accepts suggested evidence item `index` (0-based) of review
+        round `round_no` (1-based), optionally with another strength (strong is allowed:
+        the journalist decides). It becomes evidence attributed to the reviewer."""
+        round_ = self.reviews[round_no - 1]
+        suggestion = round_["review"].suggestions[index]
+        area = round_["suggestion_areas"][index]
+        if area is None:
+            raise ValueError(f"{suggestion.place!r} could not be found on the map; add it "
+                             "yourself as evidence from a tool")
+        note = f"{suggestion.feature}; check: {suggestion.check}"
+        return self.add_evidence(suggestion.kind, area.geometry, "AI reviewer suggestion",
+                                 strength or suggestion.strength, note, from_reviewer=True,
+                                 used=[round_["entity"]])
+
+    def accept_area(self, round_no: int, strength: str = "weak") -> Item:
+        """The journalist turns the reviewer's "Area to check" into a supporting region."""
+        round_ = self.reviews[round_no - 1]
+        if round_["area"] is None:
+            raise ValueError(f"{round_['review'].next_check.area!r} could not be found on "
+                             "the map")
+        note = f"area to check: {round_['review'].next_check.area}"
+        return self.add_evidence("supporting_region", round_["area"].geometry,
+                                 "AI reviewer suggestion", strength, note, from_reviewer=True,
+                                 used=[round_["entity"]])
 
     # --- map and decision tree ------------------------------------------------------
 
@@ -377,6 +463,7 @@ class CaseSession:
                       "parameter_hash": p.parameter_hash()}
         layer_entities = [self._layer_entity(layer.name) for layer in layers]
         surface_id = f"surface:{self.log.count + 1}"
+        self.surface_id = surface_id
         self.log.append("fuse", "rule_code", used=layer_entities, plan=parameters,
                         generated=[{"id": surface_id, "type": "search_map",
                                     "weights": self.surface.weights,

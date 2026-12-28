@@ -143,6 +143,14 @@ def case_map(session: CaseSession, truth: Truth | None = None) -> str:
                  fill=True).add_to(group)
         group.add_to(fmap)
 
+    latest_area = session.reviews[-1]["area"] if session.reviews else None
+    if latest_area is not None:
+        # An unverified hint: dashed, no fill, so it never looks like evidence.
+        group = folium.FeatureGroup(name="AI reviewer: area to check (hint)", show=True)
+        _outline(mapping(latest_area.geometry), "#e6550d",
+                 f"AI reviewer suggests checking: {latest_area.label}", dash="6 6").add_to(group)
+        group.add_to(fmap)
+
     if session.claim is not None:
         group = folium.FeatureGroup(name="claim", show=True)
         _outline(mapping(session.claim.geometry), "#c51b7d", f"claim: {session.claim.label}",

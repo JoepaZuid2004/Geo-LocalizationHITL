@@ -99,6 +99,21 @@ def test_a_pending_box_is_saved_with_the_clue(case):
     assert "pending_box" not in app.session_state
 
 
+def test_a_review_shows_its_suggestions_and_accept_makes_evidence(case, tmp_path):
+    from reviewer.review import run_review
+    from test_reviewer import config, fake_ask
+    run_review(case, config(tmp_path), ask=fake_ask([]))
+    app = run_with(case)
+    assert not app.exception
+    assert any(md.value == "**Suggestions from review 1**" for md in app.markdown)
+    # Only the suggestion whose place is on the map gets a button; the other is explained.
+    assert [b.key for b in app.button if (b.key or "").startswith("accept_")] == ["accept_1:0"]
+    assert any(c.value.startswith("Not found on the map") for c in app.caption)
+    app.button(key="accept_1:0").click().run()
+    assert not app.exception
+    assert case.items["evidence:1"].content["evidence"].from_reviewer
+
+
 def test_stop_shows_the_exit_summary_and_the_verdict_form(case):
     app = run_with(case)
     next(b for b in app.button if b.label.startswith("Nothing left")).click().run()
