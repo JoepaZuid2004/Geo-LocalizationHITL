@@ -1,20 +1,27 @@
 #!/bin/bash
-# Set up a fresh rented A40 server (Ubuntu 24.04) for the AI reviewer.
+# Set up a fresh rented GPU server (Ubuntu 24.04, NETWAYS g3.xxlarge with an RTX PRO 6000
+# Blackwell, 96 GB) with the AI reviewer and both AI streams, so new images can be run live.
 #
 # Nothing is kept between sessions: each session starts from a new server and this script,
-# and the server is deleted afterwards. Run it twice on the server:
-#   bash rented_gpu_setup.sh   # run 1: installs the NVIDIA driver and restarts the server
-#   bash rented_gpu_setup.sh   # run 2: installs vLLM and downloads Gemma (about 15 min)
-# Then start the reviewer with rented_gpu_serve.sh.
+# and the server is deleted afterwards. On the server:
+#   git clone https://github.com/JoepaZuid2004/Geo-LocalizationHITL.git
+#   bash Geo-LocalizationHITL/jobs/rented_gpu_setup.sh   # run 1: NVIDIA driver, then restart
+#   bash Geo-LocalizationHITL/jobs/rented_gpu_setup.sh   # run 2: software and models (~20 min)
+# Then start the models with rented_gpu_serve.sh.
 #
-# Same software versions and model commit as on the HPC, so the reviewer behaves the same.
+# Same software versions and model commits as on the HPC. The GPU type differs (the HPC
+# uses A40s), so answers can differ from the evaluation; every result logs its GPU.
 
 set -euo pipefail
 
-MODEL_REPO="google/gemma-4-12B-it"
-MODEL_COMMIT="43c9d014b231474fa7212dbb48a762566c2b255d"
-MODEL_DIR="$HOME/models/gemma-4-12B-it"
-VENV="$HOME/envs/vllm-env"
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+VLLM_ENV="$HOME/envs/vllm-env"
+PLONK_ENV="$HOME/envs/plonk-env"
+GEMMA_DIR="$HOME/models/gemma-4-12B-it"
+GEMMA_COMMIT="43c9d014b231474fa7212dbb48a762566c2b255d"
+GLOBE_DIR="$HOME/models/GLOBE-Qwen2.5VL-7B"
+GLOBE_COMMIT="a8fa84641d7215d1626721b7d2c5a78c163a42cc"
+VERSIONS="$HOME/setup_versions.txt"
 
 # Run 1: a new server has no NVIDIA driver, so nvidia-smi fails. The driver only works after
 # a restart, which is why the script stops here and must be run a second time.
@@ -22,7 +29,7 @@ if ! nvidia-smi > /dev/null 2>&1; then
     echo "Run 1 of 2: installing the NVIDIA driver..."
     sudo apt-get update
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ubuntu-drivers-common
-    # Picks the driver Ubuntu recommends for this GPU.
+    # Picks the driver Ubuntu recommends for this GPU (Blackwell needs a recent one).
     sudo DEBIAN_FRONTEND=noninteractive ubuntu-drivers install
     echo
     echo "Driver installed. The server restarts now."
@@ -40,22 +47,62 @@ if ! command -v uv > /dev/null 2>&1 && [ ! -x "$HOME/.local/bin/uv" ]; then
 fi
 export PATH="$HOME/.local/bin:$PATH"
 
-# The versions of the HPC environment (~/envs/vllm-env there).
-if [ ! -x "$VENV/bin/vllm" ]; then
+# vLLM serves GLOBE and Gemma. The versions of the HPC environment.
+if [ ! -x "$VLLM_ENV/bin/vllm" ]; then
     echo "Installing vLLM (a few minutes)..."
-    uv venv --python 3.12 "$VENV"
-    uv pip install --python "$VENV/bin/python" vllm==0.34.0 torch==2.14.0 transformers==5.22.2
+    uv venv --python 3.12 "$VLLM_ENV"
+    uv pip install --python "$VLLM_ENV/bin/python" vllm==0.34.0 torch==2.14.0 transformers==5.22.2
 fi
 
-# A fixed commit, so the weights are exactly those of the evaluation. If this stops with
-# "401" or "gated", log in once with: ~/envs/vllm-env/bin/hf auth login
-if [ ! -f "$MODEL_DIR/config.json" ]; then
-    echo "Downloading Gemma 4 12B (about 24 GB)..."
-    "$VENV/bin/hf" download "$MODEL_REPO" --revision "$MODEL_COMMIT" --local-dir "$MODEL_DIR"
+# PLONK has its own environment, as on the HPC: it needs Python 3.10.
+if [ ! -x "$PLONK_ENV/bin/python" ]; then
+    echo "Installing PLONK..."
+    uv venv --python 3.10 "$PLONK_ENV"
+    uv pip install --python "$PLONK_ENV/bin/python" diff-plonk==0.4
 fi
+
+# Fixed commits, so the weights are exactly those of the evaluation. If a download stops
+# with "401" or "gated", log in once with: ~/envs/vllm-env/bin/hf auth login
+if [ ! -f "$GEMMA_DIR/config.json" ]; then
+    echo "Downloading Gemma 4 12B (about 24 GB)..."
+    "$VLLM_ENV/bin/hf" download google/gemma-4-12B-it --revision "$GEMMA_COMMIT" \
+        --local-dir "$GEMMA_DIR"
+fi
+if [ ! -f "$GLOBE_DIR/config.json" ]; then
+    echo "Downloading GLOBE (about 17 GB)..."
+    "$VLLM_ENV/bin/hf" download globe-project/GLOBE-Qwen2.5VL-7B --revision "$GLOBE_COMMIT" \
+        --local-dir "$GLOBE_DIR"
+fi
+
+# Loading PLONK once downloads its weights and its image encoder (DINOv2), so later runs
+# work offline. The PLONK weights are not pinned to a commit (as on the HPC): the commit
+# is printed below and stored with every result.
+echo "Loading PLONK once (downloads its weights and DINOv2)..."
+"$PLONK_ENV/bin/python" -c "from plonk import PlonkPipeline; PlonkPipeline('nicolas-dufour/PLONK_YFCC')"
+PLONK_COMMIT="$(cat "$HOME/.cache/huggingface/hub/models--nicolas-dufour--PLONK_YFCC/refs/main")"
+
+# Can PLONK's PyTorch use this GPU? A Blackwell GPU needs a recent PyTorch build.
+echo "Checking that PLONK's PyTorch can use the GPU..."
+"$PLONK_ENV/bin/python" -c "
+import torch
+assert torch.cuda.is_available(), 'PyTorch sees no GPU'
+x = torch.ones(1000, device='cuda')
+print('PLONK PyTorch', torch.__version__, 'works on', torch.cuda.get_device_name(0), '-', int(x.sum().item()))
+"
+
+# One file with every version, for the record of this session.
+{
+    echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "gpu: $(nvidia-smi --query-gpu=name,driver_version --format=csv,noheader)"
+    echo "repo: $(git -C "$REPO" rev-parse HEAD)"
+    echo "vllm: $("$VLLM_ENV/bin/python" -c 'import vllm; print(vllm.__version__)')"
+    echo "plonk env torch: $("$PLONK_ENV/bin/python" -c 'import torch; print(torch.__version__)')"
+    echo "gemma: $GEMMA_COMMIT"
+    echo "globe: $GLOBE_COMMIT"
+    echo "plonk: $PLONK_COMMIT"
+} > "$VERSIONS"
 
 echo
-echo "Setup done."
-echo "  vLLM:  $("$VENV/bin/python" -c 'import vllm; print(vllm.__version__)')"
-echo "  model: $MODEL_DIR (commit $MODEL_COMMIT)"
-echo "Start the reviewer with: bash rented_gpu_serve.sh"
+echo "Setup done:"
+cat "$VERSIONS"
+echo "Start the models with: bash $REPO/jobs/rented_gpu_serve.sh"
