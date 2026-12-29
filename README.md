@@ -183,3 +183,60 @@ To copy the results to your own computer:
 scp -r <username>@hpc-head1.ewi.utwente.nl:~/globe_runs/cache ./results
 ```
 
+## Running the models on a rented GPU
+
+For demos and the journalist sessions the models run on a rented GPU server instead of the HPC: the AI reviewer must answer within a session, and new images need PLONK and GLOBE right away. The evaluation itself always runs on the HPC.
+
+The server is NETWAYS (Nuremberg, OpenStack, billed per hour). It is set up from scratch for every session and deleted afterwards, so nothing stays behind and nothing keeps costing money. Two scripts do the work; each takes a role:
+
+| Role | Models | Server |
+|---|---|---|
+| `reviewer` | Gemma 4 12B (port 8000) | one A40 (`g2.xlarge`) |
+| `streams` | GLOBE (port 8001) and PLONK | one A40 (`g2.xlarge`) |
+| `all` | all three | one 96 GB GPU (`g3.xxlarge`) |
+
+One A40 cannot hold all three models. The software versions and model commits are those of the HPC, but results can still differ slightly (see below).
+
+### Starting a session
+
+1. **Create the server** in the NETWAYS web interface: the flavor for the role, image **Ubuntu 26.04** (GPU servers did not start with 24.04), your SSH key, local SSD boot disk.
+2. **Log in** with your key and the server's floating IP:
+   ```bash
+   ssh -i ~/.ssh/netways_ed25519 ubuntu@<ip>
+   ```
+3. **Set it up**, twice: the first run installs the NVIDIA driver and restarts the server; log in again for the second run, which installs vLLM and PLONK and downloads the models (about 20 minutes).
+   ```bash
+   git clone https://github.com/JoepaZuid2004/Geo-LocalizationHITL.git
+   bash Geo-LocalizationHITL/jobs/rented_gpu_setup.sh <role>
+   bash Geo-LocalizationHITL/jobs/rented_gpu_setup.sh <role>   # after the restart
+   ```
+   The versions used are written to `~/setup_versions.txt`.
+4. **Start the models:** `bash Geo-LocalizationHITL/jobs/rented_gpu_serve.sh <role>`. The servers listen on the server itself only (`127.0.0.1`), never on the internet.
+5. **Reach the reviewer from the laptop** through an SSH tunnel, in a window that stays open:
+   ```bash
+   ssh -i ~/.ssh/netways_ed25519 -N -L 8000:127.0.0.1:8000 ubuntu@<ip>
+   ```
+   The app then finds the reviewer at `http://127.0.0.1:8000/v1` (the `[reviewer]` section of `config.local.toml`).
+6. **Delete the server** after the session (not "shut down": a stopped server can still cost money) and check that no server, volume or floating IP is left.
+
+### Running the streams on the server
+
+With the `streams` (or `all`) role running, put images in a folder on the server and run the same commands as the HPC jobs:
+
+```bash
+cd ~/Geo-LocalizationHITL
+~/envs/plonk-env/bin/python -m streams.plonk --images ~/test_images --out ~/cache/plonk --n-samples 1000 --gpu-name "NVIDIA A40"
+~/envs/vllm-env/bin/python -m streams.globe --images ~/test_images --out ~/cache/globe --base-url http://127.0.0.1:8001/v1 --model-name globe --model-dir ~/models/GLOBE-Qwen2.5VL-7B --max-pixels 1003520 --gpu-name "NVIDIA A40"
+```
+
+Copy the result files to the laptop into their own folders (for example `thesis_data/demo/plonk` and `thesis_data/demo/globe`), apart from the HPC cache folders the evaluation reads. Each file records the GPU it ran on.
+
+### Compared with the HPC
+
+A test on one validation image (an A40 on both sides):
+
+- PLONK gave the same 1,000 locations as on the HPC, with the same weights (commit `4f358d09`).
+- GLOBE gave the same country but another city (Lausanne instead of Bern): its text is identical for the first 162 characters, then one word differs and the rest follows from there. The GPU type and vLLM version are the same, but the driver and some smaller libraries are newer than on the HPC.
+
+So results from the rented server are fine for demos, but are never mixed with the evaluation results.
+

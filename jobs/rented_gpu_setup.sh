@@ -18,6 +18,13 @@
 
 set -euo pipefail
 
+# Never on the HPC: there the environments are made by hand (README) and this script's
+# driver step would try sudo on a head node. The HPC is recognised by its SLURM commands.
+if command -v sbatch > /dev/null 2>&1; then
+    echo "This script is for a rented GPU server, not the HPC cluster (see README)."
+    exit 1
+fi
+
 ROLE="${1:-}"
 case "$ROLE" in
     reviewer | streams | all) ;;
@@ -54,6 +61,12 @@ fi
 
 echo "Run 2 of 2. GPU found:"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
+
+# vLLM compiles small GPU kernels at startup (Triton), which needs a C compiler; a bare
+# cloud image has none ("Failed to find C compiler").
+if ! command -v gcc > /dev/null 2>&1; then
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential
+fi
 
 # uv: the same package manager as in the project and on the HPC.
 if ! command -v uv > /dev/null 2>&1 && [ ! -x "$HOME/.local/bin/uv" ]; then
