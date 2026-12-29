@@ -5,8 +5,8 @@ import sys
 
 import pytest
 
-from cases.streams import (StreamConfig, find_cached, load_stream_config, sha256_bytes,
-                           stream_results)
+from cases.streams import (StreamConfig, find_cached, find_in_caches, load_stream_config,
+                           sha256_bytes, stream_results)
 
 
 def write_result(folder, name, image_bytes):
@@ -39,8 +39,22 @@ def test_unreadable_files_and_missing_folders_are_skipped(tmp_path):
 
 
 def config(tmp_path, command=None) -> StreamConfig:
-    return StreamConfig(caches={"plonk": tmp_path / "plonk", "globe": tmp_path / "globe"},
+    return StreamConfig(caches={"plonk": [tmp_path / "plonk"], "globe": [tmp_path / "globe"]},
                         commands={"plonk": command, "globe": command})
+
+
+def test_results_are_found_in_any_of_several_folders(tmp_path):
+    image = tmp_path / "photo.jpg"
+    image.write_bytes(b"demo image")
+    # Each stream has its own folders, as in config.local.toml: HPC first, then demo.
+    folders = {s: [tmp_path / "hpc" / s, tmp_path / "demo" / s] for s in ("plonk", "globe")}
+    for folder in folders["plonk"] + folders["globe"]:
+        folder.mkdir(parents=True)
+    plonk = write_result(folders["plonk"][1], "p", b"demo image")  # only in the demo folder
+    globe = write_result(folders["globe"][0], "g", b"demo image")  # only in the HPC folder
+    two_folders = StreamConfig(caches=folders, commands={"plonk": None, "globe": None})
+    assert stream_results(image, two_folders) == {"plonk": plonk, "globe": globe}
+    assert find_in_caches(folders["plonk"], sha256_bytes(b"another image")) is None
 
 
 def test_stream_results_from_the_cache(tmp_path):
@@ -89,4 +103,9 @@ def test_config_needs_a_streams_section(tmp_path):
     file.write_text('[streams]\nplonk_cache = "C:/p"\nglobe_cache = "C:/g"\n', encoding="utf-8")
     loaded = load_stream_config(file)
     assert loaded.commands == {"plonk": None, "globe": None}
-    assert loaded.caches["globe"].name == "g"
+    assert [p.name for p in loaded.caches["globe"]] == ["g"]
+    # A list of folders is kept in its order.
+    file.write_text('[streams]\nplonk_cache = ["C:/p", "C:/demo/p"]\nglobe_cache = "C:/g"\n',
+                    encoding="utf-8")
+    assert [p.name for p in load_stream_config(file).caches["plonk"]] == ["p", "p"]
+    assert load_stream_config(file).caches["plonk"][1].parent.name == "demo"

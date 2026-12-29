@@ -11,7 +11,7 @@ import streamlit as st
 from app.audit_view import audit_panel
 from audit.events import read_events
 from cases.database import CaseDatabase, CaseRow
-from cases.streams import find_cached, load_stream_config
+from cases.streams import find_in_caches, load_stream_config
 from cases.truth import find_truth, truth_settings
 
 STATUS_WORDS = {"open": "open", "outcome": "outcome reached", "closed": "closed"}
@@ -59,7 +59,7 @@ def stored_truth(events: list[dict]):
     sha = image_sha256(events)
     if not show or sha is None:
         return None
-    cached = find_cached(load_stream_config().caches["plonk"], sha)
+    cached = find_in_caches(load_stream_config().caches["plonk"], sha)
     return find_truth(cached.stem, files) if cached else None
 
 

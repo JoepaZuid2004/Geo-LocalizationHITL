@@ -3,18 +3,22 @@
 The case session always reads stream results from cache files (the format of
 streams/plonk.py and streams/globe.py). That works the same for every source:
 
-- now:   images that were run on the HPC; their results are in the cache folders.
+- images that were run on the HPC; their results are in the cache folders.
+- images run on a rented GPU for a demo (README): their results are in folders of their
+  own, so they are never mixed with the HPC results the evaluation reads.
 - later: a new image on a GPU machine. The configured command runs the frozen stream
-         script on that one image and writes into the same cache folder; then the result
-         is read from there like any other. Nothing in streams/ changes.
+  script on that one image and writes into the first cache folder; then the result is
+  read from there like any other. Nothing in streams/ changes.
 
-Configured in config.local.toml (paths per machine):
+Configured in config.local.toml (paths per machine). A cache is one folder or a list of
+folders, searched in order:
 
     [streams]
-    plonk_cache = "C:/Users/me/thesis_data/plonk/PLONK_YFCC_4f358d09_n1000"
+    plonk_cache = ["C:/Users/me/thesis_data/plonk/PLONK_YFCC_4f358d09_n1000",
+                   "C:/Users/me/thesis_data/demo/plonk"]
     globe_cache = "C:/Users/me/thesis_data/globe/globe_original_v1_a8fa8464"
     # Optional, on a machine with the models; {images} = a folder with the one image,
-    # {out} = the cache folder above:
+    # {out} = the first cache folder above:
     # plonk_command = "/home/me/envs/plonk-env/bin/python -m streams.plonk --images {images} --out {out}"
     # globe_command = "/home/me/envs/vllm-env/bin/python -m streams.globe --images {images} --out {out} --base-url http://127.0.0.1:8000/v1 ..."
 
@@ -40,8 +44,14 @@ STREAMS = ("plonk", "globe")
 
 @dataclass(frozen=True)
 class StreamConfig:
-    caches: dict[str, Path]            # stream -> cache folder
+    caches: dict[str, list[Path]]      # stream -> cache folders, searched in order
     commands: dict[str, str | None]    # stream -> live command template, or None
+
+
+def _folders(value: str | list[str]) -> list[Path]:
+    """One folder or a list of folders, as written in the config."""
+    values = [value] if isinstance(value, str) else value
+    return [Path(v).expanduser() for v in values]
 
 
 def load_stream_config(config_file: Path = CONFIG_FILE) -> StreamConfig:
@@ -51,7 +61,7 @@ def load_stream_config(config_file: Path = CONFIG_FILE) -> StreamConfig:
     if not section:
         raise ValueError(f"{config_file.name} has no [streams] section with the cache folders "
                          "(see cases/streams.py)")
-    return StreamConfig(caches={s: Path(section[f"{s}_cache"]).expanduser() for s in STREAMS},
+    return StreamConfig(caches={s: _folders(section[f"{s}_cache"]) for s in STREAMS},
                         commands={s: section.get(f"{s}_command") for s in STREAMS})
 
 
@@ -81,6 +91,16 @@ def find_cached(cache: Path, image_sha256: str, name_hint: str | None = None) ->
     return None
 
 
+def find_in_caches(caches: list[Path], image_sha256: str,
+                   name_hint: str | None = None) -> Path | None:
+    """The result file for this image in the first of `caches` that has one, or None."""
+    for cache in caches:
+        path = find_cached(cache, image_sha256, name_hint)
+        if path is not None:
+            return path
+    return None
+
+
 def run_live(command: str, image: Path, out: Path) -> None:
     """Run a stream's command on one image; it writes its result into `out`.
 
@@ -102,11 +122,11 @@ def stream_results(image: Path, config: StreamConfig) -> dict[str, Path]:
     image_sha = sha256_bytes(image.read_bytes())
     found, missing = {}, []
     for stream in STREAMS:
-        cache = config.caches[stream]
-        path = find_cached(cache, image_sha, image.stem)
+        caches = config.caches[stream]
+        path = find_in_caches(caches, image_sha, image.stem)
         if path is None and config.commands[stream]:
-            run_live(config.commands[stream], image, cache)
-            path = find_cached(cache, image_sha, image.stem)
+            run_live(config.commands[stream], image, caches[0])
+            path = find_cached(caches[0], image_sha, image.stem)
         if path is None:
             missing.append(stream)
         else:

@@ -194,6 +194,12 @@ def start_case(world: World, upload, target, claim, choice, context) -> None:
         session = CaseSession.start(world, db, image, results["plonk"], results["globe"],
                                     target, claim, choice, context)
     session.evaluate()
+    # The reviewer's first summary comes right away, so the case opens with it; without
+    # a configured reviewer the case simply opens. The context is never shared here: the
+    # journalist can only choose that later, in the reviewer panel.
+    config = load_reviewer_config()
+    if config is not None:
+        ask_reviewer(session, config)
     st.session_state["case"] = session
     # The cache names results after the benchmark image id: used to find its truth.
     st.session_state["image_id"] = results["plonk"].stem
@@ -393,7 +399,8 @@ def reviewer_panel(session: CaseSession) -> None:
             right.checkbox("Share the case context with it", key="share_context",
                            help="Logged with every review. Without it the reviewer sees "
                                 "only the image and the case so far, never the claim.")
-            if left.button("Ask the reviewer", type="primary", key="ask_reviewer"):
+            label = "Ask the reviewer again" if session.reviews else "Ask the reviewer"
+            if left.button(label, type="primary", key="ask_reviewer"):
                 ask_reviewer(session, config)
                 st.rerun()
         if st.session_state.get("reviewer_error"):

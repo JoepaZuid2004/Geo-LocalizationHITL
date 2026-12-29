@@ -229,7 +229,7 @@ cd ~/Geo-LocalizationHITL
 ~/envs/vllm-env/bin/python -m streams.globe --images ~/test_images --out ~/cache/globe --base-url http://127.0.0.1:8001/v1 --model-name globe --model-dir ~/models/GLOBE-Qwen2.5VL-7B --max-pixels 1003520 --gpu-name "NVIDIA A40"
 ```
 
-Copy the result files to the laptop into their own folders (for example `thesis_data/demo/plonk` and `thesis_data/demo/globe`), apart from the HPC cache folders the evaluation reads. Each file records the GPU it ran on.
+Copy the result files to the laptop into their own folders (for example `thesis_data/demo/plonk` and `thesis_data/demo/globe`), apart from the HPC cache folders the evaluation reads. Each file records the GPU it ran on. The app finds them when they are listed after the HPC folders in `config.local.toml`, for example `plonk_cache = ["…/PLONK_YFCC_4f358d09_n1000", "…/demo/plonk"]` (see `cases/streams.py`).
 
 ### Compared with the HPC
 
