@@ -194,8 +194,9 @@ The server is NETWAYS (Nuremberg, OpenStack, billed per hour). It is set up from
 | `reviewer` | Gemma 4 12B (port 8000) | one A40 (`g2.xlarge`) |
 | `streams` | GLOBE (port 8001) and PLONK | one A40 (`g2.xlarge`) |
 | `all` | all three | one 96 GB GPU (`g3.xxlarge`) |
+| `all-a40` | all three, Gemma with 8-bit weights (demos only) | one A40 (`g2.xlarge`) |
 
-One A40 cannot hold all three models. The software versions and model commits are those of the HPC, but results can still differ slightly (see below).
+One A40 cannot hold all three models with Gemma's normal 16-bit weights; `all-a40` makes room by loading Gemma in 8 bits (FP8), which can change its answers. It is only for demos: the evaluation always uses the 16-bit weights. On demo day, write `FP8 (demo)` in the `model` line of the `[reviewer]` section, so every logged review shows it. The software versions and model commits are those of the HPC, but results can still differ slightly (see below).
 
 ### Starting a session
 

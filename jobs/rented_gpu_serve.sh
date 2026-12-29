@@ -3,6 +3,7 @@
 #   reviewer  Gemma 4 12B on port 8000
 #   streams   GLOBE on port 8001 (PLONK is not a server: it is started per image)
 #   all       both, on one big GPU
+#   all-a40   both on one A40, demos only: Gemma with 8-bit (FP8) weights to make room
 #
 #   bash Geo-LocalizationHITL/jobs/rented_gpu_serve.sh ROLE
 #
@@ -16,11 +17,20 @@ ROLE="${1:-}"
 # The share of GPU memory each server may take. On its own A40 (48 GB) Gemma gets 0.90,
 # as on the HPC; GLOBE gets 0.75 (~36 GB for its 17 GB of weights) so ~12 GB stays free
 # for PLONK. Together on 96 GB: Gemma 0.40 (~38 GB), GLOBE 0.25 (~24 GB), PLONK the rest.
+# All three on one A40 (45 GB usable) only fit with Gemma's weights in 8 bits (~13 GB
+# instead of 24; vLLM converts them while loading, on the A40 through its Marlin kernels)
+# and a shorter longest input (8,192 tokens; a review input is ~1,500-3,000): Gemma 0.42
+# and GLOBE 0.42 (~19 GB each), ~7 GB left for PLONK. Demos only: the evaluation uses the
+# 16-bit weights, and 8-bit answers can differ.
+REVIEWER_LEN=16384
+REVIEWER_QUANTISATION=()
 case "$ROLE" in
     reviewer) REVIEWER_SHARE=0.90; GLOBE_SHARE="" ;;
     streams)  REVIEWER_SHARE="";   GLOBE_SHARE=0.75 ;;
     all)      REVIEWER_SHARE=0.40; GLOBE_SHARE=0.25 ;;
-    *) echo "Usage: bash rented_gpu_serve.sh reviewer|streams|all"; exit 1 ;;
+    all-a40)  REVIEWER_SHARE=0.42; GLOBE_SHARE=0.42
+              REVIEWER_LEN=8192;   REVIEWER_QUANTISATION=(--quantization fp8) ;;
+    *) echo "Usage: bash rented_gpu_serve.sh reviewer|streams|all|all-a40"; exit 1 ;;
 esac
 
 VLLM_ENV="$HOME/envs/vllm-env"
@@ -66,7 +76,8 @@ if [ -n "$REVIEWER_SHARE" ]; then
             --served-model-name reviewer \
             --host 127.0.0.1 \
             --port "$REVIEWER_PORT" \
-            --max-model-len 16384 \
+            --max-model-len "$REVIEWER_LEN" \
+            "${REVIEWER_QUANTISATION[@]}" \
             --gpu-memory-utilization "$REVIEWER_SHARE" \
             --seed 0 \
             --no-enable-prefix-caching \

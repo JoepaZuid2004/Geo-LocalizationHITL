@@ -5,6 +5,7 @@
 #   reviewer  Gemma 4 12B                  (one A40, NETWAYS g2.xlarge)
 #   streams   GLOBE and PLONK              (one A40, NETWAYS g2.xlarge)
 #   all       all three on one big GPU     (RTX PRO 6000 with 96 GB, NETWAYS g3.xxlarge)
+#   all-a40   all three on one A40, demos only: Gemma then runs with 8-bit weights
 #
 # Nothing is kept between sessions: each session starts from a new server and this script,
 # and the server is deleted afterwards. On the server:
@@ -27,8 +28,8 @@ fi
 
 ROLE="${1:-}"
 case "$ROLE" in
-    reviewer | streams | all) ;;
-    *) echo "Usage: bash rented_gpu_setup.sh reviewer|streams|all"; exit 1 ;;
+    reviewer | streams | all | all-a40) ;;
+    *) echo "Usage: bash rented_gpu_setup.sh reviewer|streams|all|all-a40"; exit 1 ;;
 esac
 NEEDS_REVIEWER=false
 NEEDS_STREAMS=false
