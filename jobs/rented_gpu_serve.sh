@@ -1,14 +1,27 @@
 #!/bin/bash
-# Start the AI reviewer (Gemma 4 12B) and GLOBE side by side on the rented GPU, after
-# rented_gpu_setup.sh. PLONK is not a server: it is started per image.
+# Start the models of one role on the rented GPU, after rented_gpu_setup.sh ROLE:
+#   reviewer  Gemma 4 12B on port 8000
+#   streams   GLOBE on port 8001 (PLONK is not a server: it is started per image)
+#   all       both, on one big GPU
 #
-#   bash Geo-LocalizationHITL/jobs/rented_gpu_serve.sh
+#   bash Geo-LocalizationHITL/jobs/rented_gpu_serve.sh ROLE
 #
-# Both servers listen on 127.0.0.1 only, so they cannot be reached from the internet. The
+# The servers listen on 127.0.0.1 only, so they cannot be reached from the internet. The
 # laptop reaches the reviewer through an SSH tunnel and sees it as http://127.0.0.1:8000,
-# a local address, as the reviewer client requires. GLOBE (port 8001) is used on the server.
+# a local address, as the reviewer client requires. GLOBE is used on the server itself.
 
 set -euo pipefail
+
+ROLE="${1:-}"
+# The share of GPU memory each server may take. On its own A40 (48 GB) Gemma gets 0.90,
+# as on the HPC; GLOBE gets 0.75 (~36 GB for its 17 GB of weights) so ~12 GB stays free
+# for PLONK. Together on 96 GB: Gemma 0.40 (~38 GB), GLOBE 0.25 (~24 GB), PLONK the rest.
+case "$ROLE" in
+    reviewer) REVIEWER_SHARE=0.90; GLOBE_SHARE="" ;;
+    streams)  REVIEWER_SHARE="";   GLOBE_SHARE=0.75 ;;
+    all)      REVIEWER_SHARE=0.40; GLOBE_SHARE=0.25 ;;
+    *) echo "Usage: bash rented_gpu_serve.sh reviewer|streams|all"; exit 1 ;;
+esac
 
 VLLM_ENV="$HOME/envs/vllm-env"
 GEMMA_DIR="$HOME/models/gemma-4-12B-it"
@@ -43,42 +56,44 @@ wait_for() {
     exit 1
 }
 
-# Each server gets a fixed share of the 96 GB, started one after the other: vLLM checks
-# that its share is still free. Gemma 0.40 (~38 GB: 24 GB weights plus room for long
-# inputs), GLOBE 0.25 (~24 GB: 17 GB weights); the rest (~33 GB) is left for PLONK.
+# Started one after the other: vLLM checks that its share of the GPU is still free.
 # Other settings as on the HPC; prefix caching off for identical repeated answers.
-if curl -sf "http://127.0.0.1:$REVIEWER_PORT/health" > /dev/null; then
-    echo "The reviewer is already running."
-else
-    nohup vllm serve "$GEMMA_DIR" \
-        --served-model-name reviewer \
-        --host 127.0.0.1 \
-        --port "$REVIEWER_PORT" \
-        --max-model-len 16384 \
-        --gpu-memory-utilization 0.40 \
-        --seed 0 \
-        --no-enable-prefix-caching \
-        --limit-mm-per-prompt '{"image": 1, "audio": 0}' \
-        > "$HOME/vllm_reviewer.log" 2>&1 &
-    wait_for "The reviewer" "$REVIEWER_PORT" $! "$HOME/vllm_reviewer.log"
+if [ -n "$REVIEWER_SHARE" ]; then
+    if curl -sf "http://127.0.0.1:$REVIEWER_PORT/health" > /dev/null; then
+        echo "The reviewer is already running."
+    else
+        nohup vllm serve "$GEMMA_DIR" \
+            --served-model-name reviewer \
+            --host 127.0.0.1 \
+            --port "$REVIEWER_PORT" \
+            --max-model-len 16384 \
+            --gpu-memory-utilization "$REVIEWER_SHARE" \
+            --seed 0 \
+            --no-enable-prefix-caching \
+            --limit-mm-per-prompt '{"image": 1, "audio": 0}' \
+            > "$HOME/vllm_reviewer.log" 2>&1 &
+        wait_for "The reviewer" "$REVIEWER_PORT" $! "$HOME/vllm_reviewer.log"
+    fi
 fi
 
-if curl -sf "http://127.0.0.1:$GLOBE_PORT/health" > /dev/null; then
-    echo "GLOBE is already running."
-else
-    nohup vllm serve "$GLOBE_DIR" \
-        --served-model-name globe \
-        --host 127.0.0.1 \
-        --port "$GLOBE_PORT" \
-        --max-model-len 8192 \
-        --gpu-memory-utilization 0.25 \
-        --seed 0 \
-        --no-enable-prefix-caching \
-        --mm-processor-kwargs "{\"max_pixels\": $MAX_PIXELS}" \
-        > "$HOME/vllm_globe.log" 2>&1 &
-    wait_for "GLOBE" "$GLOBE_PORT" $! "$HOME/vllm_globe.log"
+if [ -n "$GLOBE_SHARE" ]; then
+    if curl -sf "http://127.0.0.1:$GLOBE_PORT/health" > /dev/null; then
+        echo "GLOBE is already running."
+    else
+        nohup vllm serve "$GLOBE_DIR" \
+            --served-model-name globe \
+            --host 127.0.0.1 \
+            --port "$GLOBE_PORT" \
+            --max-model-len 8192 \
+            --gpu-memory-utilization "$GLOBE_SHARE" \
+            --seed 0 \
+            --no-enable-prefix-caching \
+            --mm-processor-kwargs "{\"max_pixels\": $MAX_PIXELS}" \
+            > "$HOME/vllm_globe.log" 2>&1 &
+        wait_for "GLOBE" "$GLOBE_PORT" $! "$HOME/vllm_globe.log"
+    fi
 fi
 
 echo
 nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader
-echo "Both models are running. Now open the SSH tunnel on the laptop."
+echo "Running. Now open the SSH tunnel on the laptop."

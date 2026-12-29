@@ -1,18 +1,32 @@
 #!/bin/bash
-# Set up a fresh rented GPU server (Ubuntu 24.04, NETWAYS g3.xxlarge with an RTX PRO 6000
-# Blackwell, 96 GB) with the AI reviewer and both AI streams, so new images can be run live.
+# Set up a fresh rented GPU server (Ubuntu 26.04; NETWAYS could not start GPU servers with
+# 24.04) for the AI reviewer, the AI streams, or
+# both, so new images can be run live. The role decides what is installed:
+#   reviewer  Gemma 4 12B                  (one A40, NETWAYS g2.xlarge)
+#   streams   GLOBE and PLONK              (one A40, NETWAYS g2.xlarge)
+#   all       all three on one big GPU     (RTX PRO 6000 with 96 GB, NETWAYS g3.xxlarge)
 #
 # Nothing is kept between sessions: each session starts from a new server and this script,
 # and the server is deleted afterwards. On the server:
 #   git clone https://github.com/JoepaZuid2004/Geo-LocalizationHITL.git
-#   bash Geo-LocalizationHITL/jobs/rented_gpu_setup.sh   # run 1: NVIDIA driver, then restart
-#   bash Geo-LocalizationHITL/jobs/rented_gpu_setup.sh   # run 2: software and models (~20 min)
-# Then start the models with rented_gpu_serve.sh.
+#   bash Geo-LocalizationHITL/jobs/rented_gpu_setup.sh ROLE   # run 1: NVIDIA driver, restart
+#   bash Geo-LocalizationHITL/jobs/rented_gpu_setup.sh ROLE   # run 2: software and models
+# Then start the models with rented_gpu_serve.sh ROLE.
 #
-# Same software versions and model commits as on the HPC. The GPU type differs (the HPC
-# uses A40s), so answers can differ from the evaluation; every result logs its GPU.
+# Same software versions and model commits as on the HPC. On another GPU type answers can
+# differ from the evaluation; every result logs its GPU.
 
 set -euo pipefail
+
+ROLE="${1:-}"
+case "$ROLE" in
+    reviewer | streams | all) ;;
+    *) echo "Usage: bash rented_gpu_setup.sh reviewer|streams|all"; exit 1 ;;
+esac
+NEEDS_REVIEWER=false
+NEEDS_STREAMS=false
+[ "$ROLE" != streams ] && NEEDS_REVIEWER=true
+[ "$ROLE" != reviewer ] && NEEDS_STREAMS=true
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 VLLM_ENV="$HOME/envs/vllm-env"
@@ -54,55 +68,61 @@ if [ ! -x "$VLLM_ENV/bin/vllm" ]; then
     uv pip install --python "$VLLM_ENV/bin/python" vllm==0.34.0 torch==2.14.0 transformers==5.22.2
 fi
 
-# PLONK has its own environment, as on the HPC: it needs Python 3.10.
-if [ ! -x "$PLONK_ENV/bin/python" ]; then
-    echo "Installing PLONK..."
-    uv venv --python 3.10 "$PLONK_ENV"
-    uv pip install --python "$PLONK_ENV/bin/python" diff-plonk==0.4
-fi
-
 # Fixed commits, so the weights are exactly those of the evaluation. If a download stops
 # with "401" or "gated", log in once with: ~/envs/vllm-env/bin/hf auth login
-if [ ! -f "$GEMMA_DIR/config.json" ]; then
+if $NEEDS_REVIEWER && [ ! -f "$GEMMA_DIR/config.json" ]; then
     echo "Downloading Gemma 4 12B (about 24 GB)..."
     "$VLLM_ENV/bin/hf" download google/gemma-4-12B-it --revision "$GEMMA_COMMIT" \
         --local-dir "$GEMMA_DIR"
 fi
-if [ ! -f "$GLOBE_DIR/config.json" ]; then
+if $NEEDS_STREAMS && [ ! -f "$GLOBE_DIR/config.json" ]; then
     echo "Downloading GLOBE (about 17 GB)..."
     "$VLLM_ENV/bin/hf" download globe-project/GLOBE-Qwen2.5VL-7B --revision "$GLOBE_COMMIT" \
         --local-dir "$GLOBE_DIR"
 fi
 
-# Loading PLONK once downloads its weights and its image encoder (DINOv2), so later runs
-# work offline. The PLONK weights are not pinned to a commit (as on the HPC): the commit
-# is printed below and stored with every result.
-echo "Loading PLONK once (downloads its weights and DINOv2)..."
-"$PLONK_ENV/bin/python" -c "from plonk import PlonkPipeline; PlonkPipeline('nicolas-dufour/PLONK_YFCC')"
-PLONK_COMMIT="$(cat "$HOME/.cache/huggingface/hub/models--nicolas-dufour--PLONK_YFCC/refs/main")"
+PLONK_COMMIT="-"
+if $NEEDS_STREAMS; then
+    # PLONK has its own environment, as on the HPC: it needs Python 3.10.
+    if [ ! -x "$PLONK_ENV/bin/python" ]; then
+        echo "Installing PLONK..."
+        uv venv --python 3.10 "$PLONK_ENV"
+        uv pip install --python "$PLONK_ENV/bin/python" diff-plonk==0.4
+    fi
 
-# Can PLONK's PyTorch use this GPU? A Blackwell GPU needs a recent PyTorch build.
-echo "Checking that PLONK's PyTorch can use the GPU..."
-"$PLONK_ENV/bin/python" -c "
+    # Loading PLONK once downloads its weights and its image encoder (DINOv2), so later
+    # runs work offline. The PLONK weights are not pinned to a commit (as on the HPC):
+    # the commit is printed below and stored with every result.
+    echo "Loading PLONK once (downloads its weights and DINOv2)..."
+    "$PLONK_ENV/bin/python" -c "from plonk import PlonkPipeline; PlonkPipeline('nicolas-dufour/PLONK_YFCC')"
+    PLONK_COMMIT="$(cat "$HOME/.cache/huggingface/hub/models--nicolas-dufour--PLONK_YFCC/refs/main")"
+
+    # Can PLONK's PyTorch use this GPU? A new GPU type may need a newer PyTorch build.
+    echo "Checking that PLONK's PyTorch can use the GPU..."
+    "$PLONK_ENV/bin/python" -c "
 import torch
 assert torch.cuda.is_available(), 'PyTorch sees no GPU'
 x = torch.ones(1000, device='cuda')
 print('PLONK PyTorch', torch.__version__, 'works on', torch.cuda.get_device_name(0), '-', int(x.sum().item()))
 "
+fi
 
 # One file with every version, for the record of this session.
 {
+    echo "role: $ROLE"
     echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "gpu: $(nvidia-smi --query-gpu=name,driver_version --format=csv,noheader)"
     echo "repo: $(git -C "$REPO" rev-parse HEAD)"
     echo "vllm: $("$VLLM_ENV/bin/python" -c 'import vllm; print(vllm.__version__)')"
-    echo "plonk env torch: $("$PLONK_ENV/bin/python" -c 'import torch; print(torch.__version__)')"
-    echo "gemma: $GEMMA_COMMIT"
-    echo "globe: $GLOBE_COMMIT"
-    echo "plonk: $PLONK_COMMIT"
+    if $NEEDS_REVIEWER; then echo "gemma: $GEMMA_COMMIT"; fi
+    if $NEEDS_STREAMS; then
+        echo "globe: $GLOBE_COMMIT"
+        echo "plonk: $PLONK_COMMIT"
+        echo "plonk env torch: $("$PLONK_ENV/bin/python" -c 'import torch; print(torch.__version__)')"
+    fi
 } > "$VERSIONS"
 
 echo
 echo "Setup done:"
 cat "$VERSIONS"
-echo "Start the models with: bash $REPO/jobs/rented_gpu_serve.sh"
+echo "Start the models with: bash $REPO/jobs/rented_gpu_serve.sh $ROLE"
