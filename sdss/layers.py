@@ -17,7 +17,7 @@ from shapely.geometry import MultiPolygon, Polygon
 
 from clues.evidence import ExternalEvidence
 from lookups.clues import CountryConstraint
-from lookups.places import Gazetteer
+from lookups.places import Gazetteer, Place
 from sdss import parameters as p
 from sdss.countries import CountryShapes
 from sdss.grid import (RESOLUTION, CellCountries, cell_centres, cell_of, cell_polygon,
@@ -37,6 +37,28 @@ class Layer:
     name: str
     values: dict[str, float]
     details: dict = field(default_factory=dict)
+
+
+def is_land(cell: str, cell_countries: CellCountries, places: dict[str, Place]) -> bool:
+    """Whether a cell overlaps a country or holds a town (small islands are missing from
+    the country map). places: cell -> its largest place."""
+    return bool(cell_countries.countries_of(cell)) or cell in places
+
+
+def land_layer(cells: list[str], cell_countries: CellCountries,
+               places: dict[str, Place]) -> Layer:
+    """Photos are taken on land: land = 1, sea = SEA_VALUE.
+
+    Fixed background knowledge, the same for every image, so not evidence: it goes into
+    every search map, but is not shown as a source and cannot be dismissed.
+    """
+    return Layer("land", {cell: 1.0 if is_land(cell, cell_countries, places) else p.SEA_VALUE
+                          for cell in cells})
+
+
+def top_cell(layer: Layer, land: Layer) -> str:
+    """The highest-valued cell of one layer on land; the lowest id among equal cells."""
+    return max(sorted(layer.values), key=lambda cell: layer.values[cell] * land.values[cell])
 
 
 def plonk_layer(lats: list[float], lons: list[float], cells: list[str],

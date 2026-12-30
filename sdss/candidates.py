@@ -2,9 +2,10 @@
 
 A candidate is built around a peak of the fused map (CLAUDE.md, Candidate areas):
 
-1. Take the most likely land cell of the 50% region. Sea is skipped: the wide PLONK
-   kernel also gives open water a high value, but there is nothing to check there. Only
-   if the region holds no land at all are its sea cells used.
+1. Take the most likely land cell of the 50% region. Sea is skipped: the land
+   layer makes it unlikely, but where the streams point at open water some of it can stay
+   in the region, and there is nothing to check there. Only if the region holds no land at
+   all are its sea cells used.
 2. The candidate is that cell plus the region's land cells within CANDIDATE_RING steps.
 3. The next candidate starts at the most likely region cell that neither lies in nor
    touches an earlier candidate, so two candidates are never side by side (they would
@@ -28,7 +29,7 @@ from lookups.places import Place
 from sdss import parameters as p
 from sdss.fusion import Surface, values_at
 from sdss.grid import CellCountries, cell_centre, cell_of, cells_outline, disk
-from sdss.layers import Layer
+from sdss.layers import Layer, is_land
 
 # PLONK "points at" a candidate if at least this share of its samples lies in it: the same
 # limit from which the reviewer's summary says "some samples" (reviewer/summary.py). The
@@ -96,8 +97,7 @@ def find_candidates(surface: Surface, places: dict[str, Place],
                     region_mass: float = p.INNER_REGION) -> list[Candidate]:
     """The candidate areas of a search map, most likely first; n=None gives all of them."""
     region = surface.region(region_mass)
-    # A cell with a town counts as land too: small islands are missing from the country map.
-    land = {cell for cell in region if cell_countries.countries_of(cell) or cell in places}
+    land = {cell for cell in region if is_land(cell, cell_countries, places)}
     region = land or region
     # Ties in probability go to the lowest cell id, so the order is always the same.
     order = sorted(region, key=lambda cell: (-surface.probabilities[cell], cell))

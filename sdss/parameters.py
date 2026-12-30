@@ -26,6 +26,11 @@ GLOBE_MIN_VALUE = 0.005
 # Clue layers: a country listed as "weak" for a clue (e.g. a minority script).
 WEAK_VALUE = 0.5
 
+# Land layer: the value of a cell at sea (land = 1). The wide PLONK kernel also spreads over
+# open water, where hardly any photo is taken. As low as one clue can go (MIN_VALUE), not 0:
+# a photo from a ship stays possible.
+SEA_VALUE = 0.05
+
 # GLOBE layer: the cell with the predicted city = 1, the rest of the predicted country =
 # GLOBE_COUNTRY_VALUE; outside the country the value falls with distance d (km) to it,
 # GLOBE_COUNTRY_VALUE * exp(-d / GLOBE_DECAY_KM), down to GLOBE_MIN_VALUE (Tobler's first

@@ -5,9 +5,9 @@ calibration first (the 50% and 90% regions hold the truth in about 50% and 90% o
 images), then the smallest 90% region. The distance error is shown, never used to choose.
 This script only reports; a person changes sdss/parameters.py.
 
-    uv run python -m eval.rq3_tuning --round 2 --truth C:\\Users\\joepb\\thesis_data\\validationpackage\\truth.csv \\
+    uv run python -m eval.rq3_tuning --round 3 --truth C:\\Users\\joepb\\thesis_data\\validationpackage\\truth.csv \\
         --screening-log C:\\Users\\joepb\\thesis_data\\benchmark\\screening_log.csv \\
-        --out C:\\Users\\joepb\\thesis_data\\rq3\\tuning_round2.csv
+        --out C:\\Users\\joepb\\thesis_data\\rq3\\tuning_round3.csv
 """
 
 import argparse
@@ -34,6 +34,7 @@ GRIDS = {1: list(product((100.0, 250.0, 500.0, 1000.0), (0.0001, 0.001, 0.01),
                          (250.0, 500.0, 1000.0))),
          2: list(product((750.0, 1000.0, 1500.0), (0.002, 0.003, 0.005, 0.01),
                          (250.0, 500.0, 1000.0)))}
+GRIDS[3] = GRIDS[2]  # again, with the land layer (1 and 2 were run before it existed)
 CURRENT = (p.PLONK_BANDWIDTH_KM, p.PLONK_MIN_VALUE, p.GLOBE_DECAY_KM)
 
 MARGIN = 0.05  # how far a coverage may lie from its nominal level
@@ -64,12 +65,13 @@ def plonk_densities(lats: list[float], lons: list[float], cell_lats: np.ndarray,
 
 
 
-def measure(plonk: np.ndarray, globe: np.ndarray, areas: np.ndarray, truth: int) -> dict:
+def measure(plonk: np.ndarray, globe: np.ndarray, land: np.ndarray, areas: np.ndarray,
+            truth: int) -> dict:
     """Regions of the fused map, as sdss/fusion.py makes them, in numpy for speed.
 
-    plonk, globe: layer values per cell; areas: km² per cell; truth: index of its cell.
+    plonk, globe, land: layer values per cell; areas: km² per cell; truth: index of its cell.
     """
-    scores = np.log(plonk) + np.log(globe)
+    scores = np.log(plonk) + np.log(globe) + np.log(land)
     share = np.exp(scores - scores.max())
     share /= share.sum()
     # Per distinct value: the total share of all cells that are strictly more likely.
@@ -91,6 +93,7 @@ class Tuner:
         self.world = World()
         self.centres = cell_centres(self.world.cells)
         self.areas = np.array([h3.cell_area(c, unit="km^2") for c in self.world.cells])
+        self.land = np.array([self.world.land.values[c] for c in self.world.cells])
         self.index = {cell: i for i, cell in enumerate(self.world.cells)}
         self.globe = lru_cache(maxsize=64)(self._globe)
 
@@ -117,7 +120,7 @@ class Tuner:
             raw, details = self.globe(result["country"], result["city"], decay)
             globe_values = np.maximum(raw, minimum)
             found = measure(np.maximum(plonk_values[bandwidth], minimum), globe_values,
-                            self.areas, truth)
+                            self.land, self.areas, truth)
             # The top-cell rule of rq3_export.fused_point: a tie goes to GLOBE.
             tops = found.pop("tops")
             top = w.cells[max(tops, key=lambda i: globe_values[i])]

@@ -90,8 +90,21 @@ def test_clues_of_one_object_share_their_weight(session):
     session.add_clue("phone_code", "+30", object_id="sign")
     session.add_clue("driving_side", "RIGHT", object_id="road")
     session.evaluate()
-    assert session.surface.weights == {"plonk": 1.0, "globe": 1.0, "clue:1": 0.5,
+    assert session.surface.weights == {"land": 1.0, "plonk": 1.0, "globe": 1.0, "clue:1": 0.5,
                                        "clue:2": 0.5, "clue:3": 1.0}
+
+
+def test_the_search_map_makes_the_sea_less_likely(session):
+    session.evaluate()
+    probabilities, land = session.surface.probabilities, session.world.land.values
+    streams = {c: session.streams["plonk"].values[c] * session.streams["globe"].values[c]
+               for c in probabilities}
+    top = max(streams, key=lambda c: streams[c] * land[c])
+    for cell in list(probabilities)[::400]:
+        assert probabilities[cell] / probabilities[top] == pytest.approx(
+            streams[cell] * land[cell] / (streams[top] * land[top]))
+    # Background, not evidence: never offered as a layer to view or dismiss.
+    assert "land" not in [layer.name for layer in session.active_layers()]
 
 
 def test_a_clue_without_lookup_match_makes_no_layer(session):

@@ -11,7 +11,8 @@ from lookups.places import Place
 from sdss import parameters as p
 from sdss.countries import CountryShapes
 from sdss.grid import CellCountries, all_cells, cell_centre, cell_of, distance_km, neighbours
-from sdss.layers import clue_layer, globe_layer, plonk_layer
+from sdss.layers import (Layer, clue_layer, globe_layer, land_layer, plonk_layer,
+                         top_cell)
 from sdss.shapes import distances_to_shape_km
 
 CELLS = all_cells()
@@ -199,3 +200,19 @@ def test_clue_border_cell_is_compatible_if_one_country_fits():
 
 def test_clue_without_lookup_match_gives_no_layer():
     assert clue_layer("clue:1", None, CELLS, TABLE) is None
+
+
+# --- land -----------------------------------------------------------------------------
+
+def test_sea_is_less_likely_but_never_impossible():
+    country, island, sea = "831f8dfffffffff", "831f8cfffffffff", "831f8bfffffffff"
+    land = land_layer([country, island, sea], CellCountries({country: frozenset({"DE"})}, ""),
+                      {island: Place(1, "Islandtown", "PF", 0.0, 0.0, 600)})
+    assert land.values == {country: 1.0, island: 1.0, sea: p.SEA_VALUE}
+    assert 0 < p.SEA_VALUE < 1
+
+
+def test_the_top_cell_lies_on_land_unless_the_sea_is_far_ahead():
+    land = Layer("land", {"a": 1.0, "b": 1.0, "sea": 0.05})
+    assert top_cell(Layer("plonk", {"sea": 1.0, "b": 0.6, "a": 0.6}), land) == "a"
+    assert top_cell(Layer("plonk", {"sea": 1.0, "b": 0.01, "a": 0.01}), land) == "sea"

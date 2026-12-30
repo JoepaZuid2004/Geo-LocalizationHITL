@@ -30,11 +30,12 @@ import shapefile  # the pyshp package
 
 from cases.streams import load_stream_config
 from lookups.places import Gazetteer
+from sdss.candidates import largest_place_per_cell
 from sdss.countries import (ISO_FIELD, NATURAL_EARTH_FILE, CountryShapes, load_country_shapes)
 from sdss.fusion import Surface, fuse
 from sdss.grid import (CellCountries, all_cells, cell_centre, cell_of, cells_area_km2,
                        distance_km, load_cell_countries)
-from sdss.layers import Layer, globe_layer, plonk_layer
+from sdss.layers import Layer, globe_layer, land_layer, plonk_layer, top_cell
 from sdss.parameters import INNER_REGION, OUTER_REGION, parameter_hash
 
 THRESHOLDS_KM = (1, 25, 200, 750, 2500)
@@ -150,6 +151,8 @@ class World:
         self.shapes: CountryShapes = load_country_shapes()
         self.gazetteer = Gazetteer()
         self.labels = load_label_points()
+        self.land: Layer = land_layer(self.cells, self.cell_countries,
+                                      largest_place_per_cell(self.gazetteer.places()))
 
 
 def image_row(image: dict, plonk: dict, globe: dict, world: World) -> dict:
@@ -164,11 +167,12 @@ def image_row(image: dict, plonk: dict, globe: dict, world: World) -> dict:
     p_layer = plonk_layer(lats, lons, world.cells)
     g_layer = globe_layer(result["country"], result["city"], world.cells, world.cell_countries,
                           world.shapes, world.gazetteer)
-    surfaces = {"plonk": fuse([p_layer], world.cells),
-                "globe": fuse([g_layer], world.cells) if g_layer else None,
-                "fused": fuse([x for x in (p_layer, g_layer) if x], world.cells)}
+    # The land layer is in all three, so a difference between them comes from the streams.
+    surfaces = {"plonk": fuse([world.land, p_layer], world.cells),
+                "globe": fuse([world.land, g_layer], world.cells) if g_layer else None,
+                "fused": fuse([x for x in (world.land, p_layer, g_layer) if x], world.cells)}
     fused, tie = fused_point(surfaces["fused"], lats, lons, g_layer)
-    peak = p_layer.details["peak_cell"]
+    peak = top_cell(p_layer, world.land)
     points = {"plonk": (lons[0], lats[0]),
               "plonktop": mean_in_cell(lats, lons, peak) or cell_centre(peak),
               "globe": globe_point(result["country"], g_layer, world.labels, world.shapes)

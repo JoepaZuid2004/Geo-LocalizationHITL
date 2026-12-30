@@ -50,7 +50,8 @@ from sdss.countries import CountryShapes, load_country_shapes
 from sdss.decision_tree import TARGETS, TreeResult, evaluate
 from sdss.fusion import Surface, fuse, shared_weights
 from sdss.grid import CellCountries, all_cells, cell_centre, cell_of, load_cell_countries
-from sdss.layers import Layer, clue_layer, external_layer, globe_layer, plonk_layer
+from sdss.layers import (Layer, clue_layer, external_layer, globe_layer, land_layer,
+                         plonk_layer, top_cell)
 from sdss.outcome import outcome_record
 
 
@@ -79,6 +80,11 @@ class World:
         """Admin-1 regions, loaded on first use only (a few seconds): needed for region
         claims and the reviewer's area names, not for every case."""
         return load_regions()
+
+    @cached_property
+    def land(self) -> Layer:
+        """The land layer: part of every search map, the same for every case."""
+        return land_layer(self.cells, self.cell_countries, self.places)
 
     def country_name(self, iso: str | None) -> str:
         """The English name of a country (ISO-2), or the code itself if unknown."""
@@ -215,7 +221,8 @@ class CaseSession:
         samples = run["samples"]
         lats, lons = samples["lat"], samples["lon"]
         layer = plonk_layer(lats, lons, self.world.cells)
-        lat, lon = plonk_point(lats, lons, layer.details["peak_cell"])
+        peak = top_cell(layer, self.world.land)
+        lat, lon = plonk_point(lats, lons, peak)
         match = self.world.country_shapes.country_at(lat, lon)
         self.streams["plonk"] = layer
         self.stream_countries["plonk"] = match.iso if match else None
@@ -229,7 +236,7 @@ class CaseSession:
                 "settings": run["settings"]}
         self.log.append("plonk_run", "plonk", used=["image"], plan=plan,
                         generated=[{"id": "layer:plonk@v1", "type": "layer",
-                                    "samples": len(lats), "peak_cell": layer.details["peak_cell"],
+                                    "samples": len(lats), "peak_cell": peak,
                                     "point": [lat, lon], "country": self.stream_countries["plonk"],
                                     "bandwidth_km": layer.details["bandwidth_km"]}],
                         data={"gpu": run["hardware"]["gpu"], "run_utc": run["created_utc"],
@@ -461,7 +468,9 @@ class CaseSession:
         groups = {item.name: item.group for item in self.items.values()
                   if item.active and item.layer is not None}
         weights = shared_weights(groups)  # streams and ungrouped layers get 1
-        self.surface = fuse(layers, self.world.cells, weights)
+        # The land layer is background, not evidence: no log entity of its own. Its table and
+        # value are in the data hashes and the parameter hash.
+        self.surface = fuse([self.world.land, *layers], self.world.cells, weights)
         parameters = {"id": f"plan:parameters@{p.parameter_hash()[:16]}",
                       "parameter_hash": p.parameter_hash()}
         layer_entities = [self._layer_entity(layer.name) for layer in layers]

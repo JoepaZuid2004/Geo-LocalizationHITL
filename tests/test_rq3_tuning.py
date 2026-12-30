@@ -16,11 +16,13 @@ def test_the_fast_version_gives_the_same_regions_as_the_sdss():
     # Many cells at the minimum, as in real layers: equal cells must be in or out together.
     plonk = np.maximum(rng.random(len(CELLS)) ** 8, 0.05)
     globe = np.maximum(rng.random(len(CELLS)) ** 8, 0.05)
-    surface = fuse([Layer("plonk", dict(zip(CELLS, plonk.tolist()))),
+    land = np.where(rng.random(len(CELLS)) < 0.5, 1.0, 0.05)
+    surface = fuse([Layer("land", dict(zip(CELLS, land.tolist()))),
+                    Layer("plonk", dict(zip(CELLS, plonk.tolist()))),
                     Layer("globe", dict(zip(CELLS, globe.tolist())))], CELLS)
     areas = np.ones(len(CELLS))
     for truth, cell in enumerate(CELLS):
-        found = measure(plonk, globe, areas, truth)
+        found = measure(plonk, globe, land, areas, truth)
         for label, mass in (("50", 0.5), ("90", 0.9)):
             region = surface.region(mass)
             assert found[f"in{label}"] == (cell in region)
