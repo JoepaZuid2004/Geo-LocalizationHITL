@@ -116,7 +116,13 @@ def test_the_image_comes_before_the_text_and_settings_are_fixed(tmp_path):
 def test_messages_follow_the_summary_in_order():
     text = client.user_text("SUMMARY", ["first", "second"])
     assert text.startswith("SUMMARY") and text.index("- first") < text.index("- second")
-    assert client.user_text("SUMMARY", []) == "SUMMARY"
+
+
+def test_the_last_line_says_whether_to_reply():
+    assert client.user_text("SUMMARY", ["first"]).splitlines()[-1] == client.REPLY
+    without = client.user_text("SUMMARY", [])
+    assert without.splitlines()[-1] == client.NO_REPLY
+    assert without.startswith("SUMMARY") and "Messages from the journalist" not in without
 
 
 def test_a_changed_prompt_is_a_new_plan(tmp_path):

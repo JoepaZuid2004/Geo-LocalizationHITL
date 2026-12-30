@@ -81,14 +81,21 @@ def plan(config: ReviewerConfig) -> dict:
             "prompt": config.prompt.name, "prompt_sha256": prompt_sha, "settings": SETTINGS}
 
 
+# The last line of the input: whether there is a message to answer. Code knows this for
+# certain; when the prompt left it to the model, it often wrote "No message" while there
+# was one (8 of 32 test images with reviewer_v2, 29 of 32 with reviewer_v3).
+REPLY = 'Under "Answer to the journalist", reply to the journalist\'s last message.'
+NO_REPLY = 'Under "Answer to the journalist", write "- No message."'
+
+
 def user_text(summary: str, messages: list[str]) -> str:
-    """The text the reviewer reads after the image: the summary, then the journalist's
-    messages in the order they were sent."""
+    """The text the reviewer reads after the image: the summary, the journalist's messages
+    in the order they were sent, and whether to reply (see REPLY)."""
     if not messages:
-        return summary
+        return "\n".join([summary, "", NO_REPLY])
     lines = [summary, "", "Messages from the journalist (in order, the last one is new):"]
     lines += [f"- {message}" for message in messages]
-    return "\n".join(lines)
+    return "\n".join([*lines, "", REPLY])
 
 
 def request_body(config: ReviewerConfig, system_prompt: str, image: Path, text: str) -> dict:
