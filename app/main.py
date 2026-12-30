@@ -58,7 +58,7 @@ from reviewer.parse import strip_thought  # noqa: E402
 from reviewer.review import run_review  # noqa: E402
 # The same words as in the reviewer's summary: it must read what the journalist reads.
 from reviewer.summary import SHARE_WORDS  # noqa: E402
-from sdss.candidates import candidate_kml  # noqa: E402
+from sdss.candidates import candidate_kml, streams_pointing_at  # noqa: E402
 from sdss.claim import (claim_from_country, claim_from_place, claim_from_point,  # noqa: E402
                         claim_from_region)
 from sdss.decision_tree import TARGETS  # noqa: E402
@@ -500,8 +500,7 @@ def candidate_panel(session: CaseSession) -> None:
     names = {iso: session.world.country_name(iso) for iso in session.world.tables.countries}
     columns = st.columns(max(1, len(session.candidates)))
     for column, candidate, request in zip(columns, session.candidates, session.check_requests):
-        streams = [s.upper() for s in ("plonk", "globe")
-                   if candidate.layer_values.get(s, 0) >= 0.5]
+        streams = [s.upper() for s in streams_pointing_at(candidate, session.plonk_cells)]
         with column.container(border=True):
             st.markdown(f"**{candidate.rank}. {candidate.label_with(names)}**  \n"
                         f"streams pointing here: {' and '.join(streams) or 'neither'}")

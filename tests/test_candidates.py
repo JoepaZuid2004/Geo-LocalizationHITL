@@ -1,11 +1,13 @@
 """Tests for sdss/candidates.py and sdss/checks.py, on a small patch of real H3 cells."""
 
 import xml.etree.ElementTree as ET
+from collections import Counter
 
 import pytest
 
 from lookups.places import Place
-from sdss.candidates import candidate_kml, find_candidates, largest_place_per_cell
+from sdss.candidates import (candidate_kml, find_candidates, largest_place_per_cell,
+                             streams_pointing_at)
 from sdss.checks import CHECK_KINDS, check_request, load_tools
 from sdss.fusion import Surface, compute_levels
 from sdss.grid import CellCountries, cell_centre, cell_of, disk
@@ -115,6 +117,38 @@ def test_layer_values_at_the_peak_are_reported():
     layer = Layer("plonk", {cell: (1.0 if cell == CENTRE else 0.5) for cell in PATCH})
     first = find_candidates(two_peaks(), NO_PLACES, NL, layers=[layer])[0]
     assert first.layer_values == {"plonk": 1.0}
+
+
+def test_sea_cells_are_skipped_even_if_most_likely():
+    land = CellCountries({cell: frozenset({"NL"}) for cell in PATCH if cell != CENTRE}, "")
+    candidates = find_candidates(two_peaks(), NO_PLACES, land, n=None, region_mass=0.99)
+    assert candidates[0].peak in ring_cells(1)  # next to the peak at sea
+    assert all(CENTRE not in c.cells for c in candidates)
+
+
+def test_a_cell_with_a_town_is_land_even_without_a_country_polygon():
+    island = Place(1, "Islandtown", "PF", 52.0, 5.0, 600)
+    nowhere = CellCountries({}, sha256="")
+    candidates = find_candidates(two_peaks(), {CENTRE: island}, nowhere, n=None)
+    assert [c.cells for c in candidates] == [[CENTRE]]
+
+
+def test_a_region_without_any_land_still_gives_a_candidate():
+    first = find_candidates(two_peaks(), NO_PLACES, CellCountries({}, sha256=""))[0]
+    assert first.peak == CENTRE and first.label == "area at sea"
+
+
+def test_plonk_points_where_its_samples_lie_not_where_its_layer_is_high():
+    layers = [Layer("plonk", dict.fromkeys(PATCH, 0.9)), Layer("globe", dict.fromkeys(PATCH, 0.4))]
+    first = find_candidates(two_peaks(), NO_PLACES, NL, layers=layers)[0]
+    assert streams_pointing_at(first, Counter({NEIGHBOUR: 5, SECOND_PEAK: 95})) == ["plonk"]
+    assert streams_pointing_at(first, Counter({NEIGHBOUR: 4, SECOND_PEAK: 96})) == []
+
+
+def test_globe_points_inside_its_country_and_a_dismissed_stream_never_does():
+    globe = Layer("globe", dict.fromkeys(PATCH, 0.5))
+    first = find_candidates(two_peaks(), NO_PLACES, NL, layers=[globe])[0]  # PLONK dismissed
+    assert streams_pointing_at(first, Counter({CENTRE: 100})) == ["globe"]
 
 
 def test_largest_place_per_cell_keeps_the_biggest_and_the_lowest_id_on_ties():

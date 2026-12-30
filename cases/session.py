@@ -40,7 +40,8 @@ from lookups.regions import Regions, load_regions
 from lookups.tables import LookupTables, load_tables
 from lookups.places import Place
 from sdss import parameters as p
-from sdss.candidates import Candidate, find_candidates, largest_place_per_cell
+from sdss.candidates import (Candidate, find_candidates, largest_place_per_cell,
+                             streams_pointing_at)
 from sdss.checks import CheckRequest, Tool, check_request, load_tools
 from sdss.claim import Claim
 from sdss.confirmed import (ConfirmedArea, Restriction, clue_restriction, confirmed_area,
@@ -148,6 +149,7 @@ class CaseSession:
         self.items: dict[str, Item] = {}
         self.globe_result: dict | None = None       # GLOBE's parsed answer, for the reviewer
         self.plonk_countries: Counter = Counter()   # ISO-2 (or "sea") -> number of samples
+        self.plonk_cells: Counter = Counter()       # grid cell -> number of samples
         self.surface: Surface | None = None
         self.surface_id: str | None = None          # its entity in the log
         self.candidates: list[Candidate] = []
@@ -217,6 +219,7 @@ class CaseSession:
         match = self.world.country_shapes.country_at(lat, lon)
         self.streams["plonk"] = layer
         self.stream_countries["plonk"] = match.iso if match else None
+        self.plonk_cells = Counter(cell_of(s_lat, s_lon) for s_lat, s_lon in zip(lats, lons))
         # Where the samples fall, per country: the reviewer reads this instead of 1,000 points.
         for s_lat, s_lon in zip(lats, lons):
             found = self.world.country_shapes.country_at(s_lat, s_lon)
@@ -495,6 +498,7 @@ class CaseSession:
         self.check_requests = [check_request(c, self.world.tools, names) for c in self.candidates]
         shown = [{"rank": c.rank, "label": c.label, "peak": c.peak, "cells": c.cells,
                   "countries": c.countries, "point": list(c.point),
+                  "streams": streams_pointing_at(c, self.plonk_cells),
                   "place_geonameid": c.place.geonameid if c.place else None,
                   "check_request": r.text, "tools": [t.id for t in r.tools]}
                  for c, r in zip(self.candidates, self.check_requests)]

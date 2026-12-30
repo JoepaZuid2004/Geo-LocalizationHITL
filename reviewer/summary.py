@@ -12,11 +12,12 @@ sees it; the reviewer gets no information the journalist doesn't have.
 
 from cases.session import CaseSession
 from sdss import parameters as p
+from sdss.candidates import PLONK_POINTS_SHARE, streams_pointing_at
 from sdss.confirmed import largest_distance_km
 from sdss.grid import cell_of
 
 # How a share of PLONK's samples is described: no percentages, like the interface.
-SHARE_WORDS = [(0.5, "most"), (0.2, "many"), (0.05, "some")]
+SHARE_WORDS = [(0.5, "most"), (0.2, "many"), (PLONK_POINTS_SHARE, "some")]
 # Above this many countries the confirmed area is described by its count only.
 MAX_LISTED_COUNTRIES = 8
 
@@ -109,9 +110,8 @@ def _candidate_lines(session: CaseSession) -> list[str]:
     for candidate, request in zip(session.candidates, session.check_requests):
         where = candidate.label_with(names)
         # Only the streams "point" somewhere; human evidence is listed separately below.
-        # 0.5 or more: the stream's best cell, or (GLOBE) inside its predicted country.
-        sources = [STREAM_NAMES[name] for name, value in candidate.layer_values.items()
-                   if name in STREAM_NAMES and value >= 0.5]
+        sources = [STREAM_NAMES[name]
+                   for name in streams_pointing_at(candidate, session.plonk_cells)]
         lines.append(f"{candidate.rank}. {where}; streams pointing here: "
                      f"{' and '.join(sources) if sources else 'neither'}")
         lines.append(f"   Check request: {request.text}")
