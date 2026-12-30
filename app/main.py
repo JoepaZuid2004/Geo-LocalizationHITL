@@ -48,6 +48,7 @@ from cases.database import CaseDatabase  # noqa: E402
 from cases.report import (describe_evidence, entry_text, exit_summary,  # noqa: E402
                           format_exit)
 from cases.session import CaseSession, World  # noqa: E402
+from cases.remote_stream import StreamError  # noqa: E402
 from cases.streams import load_stream_config, stream_results  # noqa: E402
 from cases.truth import distance_to_km, find_truth, truth_settings  # noqa: E402
 from clues.evidence import KINDS, STRENGTHS, geometry_from_drawing  # noqa: E402
@@ -186,8 +187,12 @@ def start_case(world: World, upload, target, claim, choice, context) -> None:
         image = Path(folder) / upload.name
         image.write_bytes(upload.getvalue())
         try:
-            with st.spinner("Finding the PLONK and GLOBE results..."):
+            with st.spinner("Getting the PLONK and GLOBE results (a new image first runs on "
+                            "the server)..."):
                 results = stream_results(image, load_stream_config())
+        except StreamError as error:
+            st.error(f"PLONK and GLOBE could not run on this image: {error}")
+            return
         except (LookupError, ValueError) as error:
             st.error(str(error))
             return

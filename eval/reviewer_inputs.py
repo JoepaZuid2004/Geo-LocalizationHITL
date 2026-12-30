@@ -47,7 +47,7 @@ def lookup_clues(annotation: Annotation, image_id: str) -> list[dict]:
 def input_text(world: World, db: CaseDatabase, image: Path, clues: list[dict],
                observations: str) -> str:
     """The reviewer's input for one image: summary after the clues + the observations."""
-    results = stream_results(image, load_stream_config())
+    results = stream_results(image, load_stream_config(), live=False)
     session = CaseSession.start(world, db, image, results["plonk"], results["globe"], TARGET)
     for clue in clues:
         session.add_clue(clue["type"], clue["value"], clue["object_id"] or None, clue["text"])

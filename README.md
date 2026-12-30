@@ -230,7 +230,27 @@ cd ~/Geo-LocalizationHITL
 ~/envs/vllm-env/bin/python -m streams.globe --images ~/test_images --out ~/cache/globe --base-url http://127.0.0.1:8001/v1 --model-name globe --model-dir ~/models/GLOBE-Qwen2.5VL-7B --max-pixels 1003520 --gpu-name "NVIDIA A40"
 ```
 
-Copy the result files to the laptop into their own folders (for example `thesis_data/demo/plonk` and `thesis_data/demo/globe`), apart from the HPC cache folders the evaluation reads. Each file records the GPU it ran on. The app finds them when they are listed after the HPC folders in `config.local.toml`, for example `plonk_cache = ["…/PLONK_YFCC_4f358d09_n1000", "…/demo/plonk"]` (see `cases/streams.py`).
+Copy the result files to the laptop into the subfolders `plonk` and `globe` of a live folder (for example `thesis_data/demo`), apart from the HPC cache folders the evaluation reads. Each file records the GPU it ran on. The app finds them there when `config.local.toml` names that folder (see below).
+
+### New images from the app
+
+With the `streams`, `all` or `all-a40` role running, the app can run a new image on the server itself. Add two lines to the `[streams]` section of `config.local.toml`:
+
+```toml
+live_folder = "C:/Users/me/thesis_data/demo"
+server = "ubuntu@<ip>"
+```
+
+An image without results on the laptop is then sent to the server over SSH, PLONK and GLOBE run on it, the results come back into the live folder, and the image is deleted from the server (`cases/remote_stream.py`). The file name is not sent, and every image sent is logged in `sent_images.log` in the live folder.
+
+The app cannot type a passphrase, so a key with a passphrase must be in the ssh-agent. On Windows, in PowerShell:
+
+```powershell
+Set-Service ssh-agent -StartupType Manual       # once, as administrator
+Start-Service ssh-agent                         # as administrator, after every restart
+ssh-add $env:USERPROFILE\.ssh\netways_ed25519   # once
+ssh ubuntu@<ip> hostname                        # must answer without a question
+```
 
 ### Compared with the HPC
 
@@ -238,6 +258,8 @@ A test on one validation image (an A40 on both sides):
 
 - PLONK gave the same 1,000 locations as on the HPC, with the same weights (commit `4f358d09`).
 - GLOBE gave the same country but another city (Lausanne instead of Bern): its text is identical for the first 162 characters, then one word differs and the rest follows from there. The GPU type and vLLM version are the same, but the driver and some smaller libraries are newer than on the HPC.
+
+Two more images on a second server showed that the country can change too: GLOBE gave Lagos, Nigeria instead of Dar es Salaam, Tanzania for one, and Kandy instead of Ella (both Sri Lanka) for the other. The AI reviewer (16-bit, prompt v2) gave the same text as on the HPC for 2 of 32 images.
 
 So results from the rented server are fine for demos, but are never mixed with the evaluation results.
 

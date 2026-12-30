@@ -1,24 +1,26 @@
-"""Where a case gets its PLONK and GLOBE results: the cache, or a live run that fills it.
+"""Where a case gets its PLONK and GLOBE results: the cache, or a live run.
 
 The case session always reads stream results from cache files (the format of
 streams/plonk.py and streams/globe.py). That works the same for every source:
 
 - images that were run on the HPC; their results are in the cache folders.
-- images run on a rented GPU for a demo (README): their results are in folders of their
-  own, so they are never mixed with the HPC results the evaluation reads.
-- later: a new image on a GPU machine. The configured command runs the frozen stream
-  script on that one image and writes into the first cache folder; then the result is
-  read from there like any other. Nothing in streams/ changes.
+- a new image: the frozen stream scripts run on it, on a rented GPU server over SSH
+  (cases/remote_stream.py) or with a command on this machine. The results go to the live
+  folder, never to the cache folders: the evaluation reads only those, and live results
+  can differ from the HPC's. Nothing in streams/ changes.
 
 Configured in config.local.toml (paths per machine). A cache is one folder or a list of
 folders, searched in order:
 
     [streams]
-    plonk_cache = ["C:/Users/me/thesis_data/plonk/PLONK_YFCC_4f358d09_n1000",
-                   "C:/Users/me/thesis_data/demo/plonk"]
+    plonk_cache = "C:/Users/me/thesis_data/plonk/PLONK_YFCC_4f358d09_n1000"
     globe_cache = "C:/Users/me/thesis_data/globe/globe_original_v1_a8fa8464"
-    # Optional, on a machine with the models; {images} = a folder with the one image,
-    # {out} = the first cache folder above:
+    # Optional: results of live runs, in its subfolders plonk and globe; searched last.
+    live_folder = "C:/Users/me/thesis_data/demo"
+    # Optional: the rented GPU server that runs new images (change it per server).
+    server = "ubuntu@1.2.3.4"
+    # Or, on a machine with the models; {images} = a folder with the one image,
+    # {out} = the stream's subfolder of the live folder:
     # plonk_command = "/home/me/envs/plonk-env/bin/python -m streams.plonk --images {images} --out {out}"
     # globe_command = "/home/me/envs/vllm-env/bin/python -m streams.globe --images {images} --out {out} --base-url http://127.0.0.1:8000/v1 ..."
 
@@ -38,6 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from cases.config import CONFIG_FILE
+from cases.remote_stream import StreamError, run_streams
 
 STREAMS = ("plonk", "globe")
 
@@ -46,6 +49,8 @@ STREAMS = ("plonk", "globe")
 class StreamConfig:
     caches: dict[str, list[Path]]      # stream -> cache folders, searched in order
     commands: dict[str, str | None]    # stream -> live command template, or None
+    live_folder: Path | None = None    # results of live runs, one subfolder per stream
+    server: str | None = None          # "user@address" of the rented GPU server
 
 
 def _folders(value: str | list[str]) -> list[Path]:
@@ -61,8 +66,14 @@ def load_stream_config(config_file: Path = CONFIG_FILE) -> StreamConfig:
     if not section:
         raise ValueError(f"{config_file.name} has no [streams] section with the cache folders "
                          "(see cases/streams.py)")
+    commands = {s: section.get(f"{s}_command") for s in STREAMS}
+    live_folder, server = section.get("live_folder"), section.get("server")
+    if (server or any(commands.values())) and not live_folder:
+        raise ValueError(f"{config_file.name}: live runs need a live_folder in [streams] "
+                         "(see cases/streams.py)")
     return StreamConfig(caches={s: _folders(section[f"{s}_cache"]) for s in STREAMS},
-                        commands={s: section.get(f"{s}_command") for s in STREAMS})
+                        commands=commands, server=server,
+                        live_folder=Path(live_folder).expanduser() if live_folder else None)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -111,27 +122,37 @@ def run_live(command: str, image: Path, out: Path) -> None:
     with tempfile.TemporaryDirectory() as folder:
         shutil.copy2(image, Path(folder) / image.name)
         args = [part.format(images=folder, out=str(out)) for part in shlex.split(command)]
-        subprocess.run(args, check=True)
+        try:
+            subprocess.run(args, check=True)
+        except (OSError, subprocess.CalledProcessError) as error:
+            raise StreamError(f"the live run failed: {error}") from error
 
 
-def stream_results(image: Path, config: StreamConfig) -> dict[str, Path]:
+def stream_results(image: Path, config: StreamConfig, live: bool = True) -> dict[str, Path]:
     """The PLONK and GLOBE result files for an image: from the cache, else a live run.
 
-    Raises LookupError naming the streams that have no result and no live command.
+    live: False for the evaluation: only the cache folders, no live results or runs.
+    Raises LookupError naming the streams that have no result and no way to run, and
+    StreamError when a live run fails.
     """
     image_sha = sha256_bytes(image.read_bytes())
-    found, missing = {}, []
-    for stream in STREAMS:
-        caches = config.caches[stream]
-        path = find_in_caches(caches, image_sha, image.stem)
-        if path is None and config.commands[stream]:
-            run_live(config.commands[stream], image, caches[0])
-            path = find_cached(caches[0], image_sha, image.stem)
-        if path is None:
-            missing.append(stream)
+    live_folder = config.live_folder if live else None
+
+    def find(stream: str) -> Path | None:
+        folders = config.caches[stream] + ([live_folder / stream] if live_folder else [])
+        return find_in_caches(folders, image_sha, image.stem)
+
+    missing = [s for s in STREAMS if find(s) is None]
+    if missing and live_folder:
+        if config.server:
+            run_streams(image, missing, config.server, live_folder)
         else:
-            found[stream] = path
+            for stream in missing:
+                if config.commands[stream]:
+                    run_live(config.commands[stream], image, live_folder / stream)
+    found = {s: find(s) for s in STREAMS}
+    missing = [s for s in STREAMS if found[s] is None]
     if missing:
-        raise LookupError(f"no cached {' and '.join(missing).upper()} result for this image, "
-                          "and no live command configured (config.local.toml, [streams])")
+        raise LookupError(f"no cached {' and '.join(s.upper() for s in missing)} result for this image, "
+                          "and no live run configured (config.local.toml, [streams])")
     return found
