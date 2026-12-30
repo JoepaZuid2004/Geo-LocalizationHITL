@@ -11,19 +11,29 @@ Swiss Alps border region"): those stay unresolved, and the prompt is the place t
 that, not this code.
 """
 
+import re
+
 from lookups.places import Gazetteer
 from lookups.regions import Regions
 from sdss.claim import Claim, claim_from_country, claim_from_place, claim_from_region
 from sdss.countries import CountryShapes
 from streams.globe import country_to_iso, load_country_names
 
-# Generic words the reviewer adds to a name ("Accra region"); tried without them once.
-GENERIC_ENDINGS = (" region", " area")
+# Generic words the reviewer adds to a name ("Accra region", "Kwale County"); tried without
+# them once. Without "County" the name often is the county town, which is close enough
+# for an area to check.
+GENERIC_ENDINGS = (" region", " area", " county", " district")
+
+# Country names the reviewer writes that GeoNames spells differently (lower case). Kept
+# here rather than in streams/globe.py, which is frozen.
+REVIEWER_COUNTRY_ALIASES = {"united states virgin islands": "VI", "us virgin islands": "VI"}
 
 
 def country_iso(text: str) -> str | None:
     """ISO-2 for one country name ("Ivory Coast", "United States"); None otherwise."""
-    return country_to_iso(text.strip(), load_country_names())
+    text = text.strip()
+    return REVIEWER_COUNTRY_ALIASES.get(text.lower()) \
+        or country_to_iso(text, load_country_names())
 
 
 def resolve_area(text: str, gazetteer: Gazetteer, regions: Regions,
@@ -46,7 +56,7 @@ def resolve_area(text: str, gazetteer: Gazetteer, regions: Regions,
     own_iso = country_iso(name)
     if own_iso and (iso is None or own_iso == iso):
         return claim_from_country(own_iso, countries)
-    for candidate in _without_generic_endings(name):
+    for candidate in _name_variants(name):
         places = gazetteer.find_all(candidate, iso)
         if places:
             return claim_from_place(places[0])
@@ -56,9 +66,17 @@ def resolve_area(text: str, gazetteer: Gazetteer, regions: Regions,
     return None
 
 
-def _without_generic_endings(name: str) -> list[str]:
-    names = [name]
-    for ending in GENERIC_ENDINGS:
-        if name.lower().endswith(ending):
-            names.append(name[: -len(ending)].strip())
+def _name_variants(name: str) -> list[str]:
+    """The name as written, with "St." spelled out (GeoNames writes "Saint Thomas"), each
+    also without a generic ending."""
+    spelled = [name]
+    match = re.match(r"(?i)st\.?\s+", name)
+    if match:
+        spelled.append("Saint " + name[match.end():])
+    names = []
+    for text in spelled:
+        names.append(text)
+        for ending in GENERIC_ENDINGS:
+            if text.lower().endswith(ending):
+                names.append(text[: -len(ending)].strip())
     return names

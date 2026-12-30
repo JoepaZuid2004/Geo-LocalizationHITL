@@ -159,6 +159,11 @@ def world():
     ("Accra region, Ghana", "place", "Accra, GH"),            # "region" dropped once
     ("Ivory Coast", "country", "CI"),
     ("Eastern Province, Saudi Arabia", "region", "Ash Sharqiyah (Region), SA"),
+    # Names from the reviewer_v2 test run on the loop-validation images:
+    ("Sicily, Italy", "region", "Sicily (group of regions), IT"),          # provinces merged
+    ("West Midlands, United Kingdom", "region", "West Midlands (group of regions), GB"),
+    ("Kwale County, Kenya", "place", "Kwale, KE"),                         # "County" dropped
+    ("St. Thomas, United States Virgin Islands", "place", "Charlotte Amalie, VI"),  # St. = Saint
 ])
 def test_names_resolve_with_the_claim_resolver(world, text, kind, label):
     area = resolve_area(text, world.gazetteer, world.regions, world.country_shapes)

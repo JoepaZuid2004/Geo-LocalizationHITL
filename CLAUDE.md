@@ -151,7 +151,7 @@ GeoINT tables (by marouane53, mostly from Geo-Sleuth), GeoNames and Natural Eart
 | `countries.json` | master list, ISO-2 join key | – |
 | GeoNames cities500 | place-name clue, geocoding the claim, GLOBE's city | factor |
 | Natural Earth 1:50m admin 0 | country polygons (join on `ISO_A2_EH`, not `ISO_A2`; overseas territories that Natural Earth merges into their parent, such as French Guiana into France, get the cities500 majority code of their polygon, if that code has no polygon of its own) | – |
-| Natural Earth 1:10m admin 1 | region polygons for region-scale claims (only the 1:10m set covers every country) | – |
+| Natural Earth 1:10m admin 1 | region polygons for region-scale claims and the reviewer's areas (only the 1:10m set covers every country); where admin-1 is finer than the regions people name (Italian provinces, English counties), the provinces of one `region` field are merged into one more region ("Sicily") | – |
 
 Lookups work at country scale only. City-scale evidence comes from GLOBE's city, PLONK, a cities500 match or human evidence.
 
