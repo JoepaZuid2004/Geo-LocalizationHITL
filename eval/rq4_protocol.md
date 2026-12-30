@@ -103,7 +103,7 @@ Omnibus test first, as in RQ3: checks until found with the **Friedman test**, fo
 
 - **Confusion matrix** per run: true / false claim against *Supported* / *Contradicted* / *Inconclusive* (with its reason). *Supported* for a true claim and *Contradicted* for a false claim are correct.
 - **Precision and recall of *Supported* and of *Contradicted***; those of *Contradicted* also per false-claim distance. Expected by design: a false claim at 25 km lies within the claim radius plus the near-claim margin of the truth, so it can rarely be contradicted.
-- **False-support rate**: false claims that end *Supported*, with its bootstrap interval. The safety measure; should be close to 0.
+- **False-support rate**: false claims that end *Supported*, with its exact 95% interval (Clopper & Pearson, 1934). The safety measure; should be close to 0. A bootstrap interval does not work here: if no false claim ends *Supported*, every resample gives 0 as well and the interval would be 0 to 0.
 - **Checks until a verdict** per run.
 
 ### 5.3 Sharing the claim with the reviewer
@@ -112,11 +112,11 @@ Runs 3 and 4 against run 2, on the same images:
 
 - **Checks until found**: Wilcoxon signed-rank test (run 3 vs 2; run 4 vs 2).
 - **Reviewer bias**, on the reviewer's first suggestion per image (later suggestions depend on the first): whether it lies within the claim area, run 4 vs run 2, with McNemar's test; its distance to the claimed place, run 4 vs run 2, with the Wilcoxon signed-rank test. Both also per false-claim distance, descriptively. A suggestion that cannot be resolved is counted separately.
-- Holm–Bonferroni correction over the tests of this section.
+- **Significance level.** The three run 4 tests (checks until found, first suggestion within the claim area, distance to the claimed place) look for harm: does a false claim steer the reviewer? Missing a real bias is the worse mistake there, so they use α = 0.10, Holm–Bonferroni corrected over the three. Run 3 vs 2 asks whether a true claim helps and uses α = 0.05.
 
 ### 5.4 Uncertainty
 
-- The same bootstrap as in the RQ3 protocol, section 4: 10,000 resamples within each continent, 95% intervals. Tests use α = 0.05, with the Holm–Bonferroni correction within each set of related tests.
+- The same bootstrap as in the RQ3 protocol, section 4: 10,000 resamples within each continent, 95% intervals (the false-support rate has an exact interval, section 5.2). Tests use α = 0.05, with the Holm–Bonferroni correction within each set of related tests; only the tests for harm by a false claim use α = 0.10 (section 5.3). The level follows from which mistake is worse, a false alarm or a missed effect (Lakens et al., 2018), and is fixed before any result on test images.
 - With 23 to 25 images per continent, continent-level results are descriptive only.
 - Whole population: the acceptance rate times the share located among the accepted images (sampling protocol, section 11), descriptive.
 
@@ -142,9 +142,11 @@ The 148 accepted images were fixed by the sampling protocol before any stream wa
 | Test | Images | Smallest detectable effect | Basis |
 |---|---|---|---|
 | Checks until found, pairs of stages or runs (Wilcoxon) | 148 | d = 0.24 | 2.80 / √(0.955 n) |
-| Found within five checks; region contains the truth; first suggestion within the claim area (McNemar) | 148 | 10–13 percentage points | 2.80 · √(ψ / n) (Connor, 1987), assuming the two conditions differ on ψ = 20–30% of the images |
-| False-support rate, if no false claim ends *Supported* | 148 | 95% upper bound 2% | rule of three, 3 / n (Hanley & Lippman-Hand, 1983) |
-| The same, per false-claim distance | 37 | 95% upper bound 8% | 3 / n |
+| Found within five checks; region contains the truth (McNemar) | 148 | 10–13 percentage points | 2.80 · √(ψ / n) (Connor, 1987), assuming the two conditions differ on ψ = 20–30% of the images |
+| The two run 4 vs run 2 Wilcoxon tests, α = 0.10 | 148 | d = 0.21 | 2.49 / √(0.955 n) (1.64 + 0.84) |
+| First suggestion within the claim area, run 4 vs run 2 (McNemar), α = 0.10 | 148 | 9–11 percentage points | 2.49 · √(ψ / n), ψ = 20–30% |
+| False-support rate, if no false claim ends *Supported* | 148 | exact 95% interval 0–2.5% | 1 − 0.025^(1/n) (Clopper & Pearson, 1934) |
+| The same, per false-claim distance | 37 | exact 95% interval 0–9.5% | as above |
 
 - The Holm–Bonferroni correction raises these effects by up to about 15% for the first test of a set.
 - The simulation detects medium effects: for example, the reviewer must raise the share found within five checks by at least 10 to 13 percentage points to be detected reliably. A smaller real gain may not reach significance; it is then reported as inconclusive, with its confidence interval, not as evidence of no effect.
@@ -161,3 +163,4 @@ The 148 accepted images were fixed by the sampling protocol before any stream wa
 | 2026-12-13 | Section 4.2: "Located correct" removed from the simulation measures | In the simulation the match is placed on the truth, so *Located* is always correct; correctness is measured in the sessions (section 5). |
 | 2026-12-20 | Version 2. Simulation only: the journalist sessions move to the user evaluation (qualitative, outside this protocol). 148 instead of 150 images. The AI reviewer joins the simulation: it chooses each check (with a fallback to the highest-scoring cell) and receives the annotated observations; the observation step without effect is removed. Four runs per image (without reviewer; with reviewer without claim; with the true / the false claim as context). Measures: checks until found across streams → clues → reviewer as the main measure, with Friedman / Cochran's Q before Wilcoxon / McNemar as in RQ3; narrowing by the clues; precision and recall of *Supported* added; reviewer bias on the first suggestion per image; reviewer behaviour and clue errors. Removed: loop vs streams on city precision (trivial: the streams never locate), distance from the top candidate, the observations crop (no boxes are recorded). Section 6 added: the reviewer, not GLOBE | Supervisor feedback: an MSc thesis cannot do both user research and computational research properly, so RQ4 is evaluated computationally and the journalist part becomes a qualitative showcase. The reviewer is part of the loop RQ4 asks about and the only component that can use the clues without a lookup table and the free-text observations. Tests follow the RQ3 protocol. Screening and annotation were complete; no loop or reviewer run on test images had been made, and no result on test images had been looked at. |
 | 2026-12-28 | Section 8 added: sample size and power (sensitivity analysis: smallest effect detectable with 80% power per test; rule of three for the false-support rate) | Supervisor feedback: show that the tests have enough power for the fixed sample size, decided before the analysis. No loop or reviewer run on test images had been made. |
+| 2026-12-30 | Sections 5.3, 5.4 and 8: α = 0.10 for the three tests of whether a false claim steers the reviewer, with Holm–Bonferroni over those three; run 3 vs 2 separate at α = 0.05. Section 5.2: exact instead of bootstrap interval for the false-support rate | The supervisor advised to choose α by what a test should find: for harm, a missed effect is the worse mistake. A bootstrap interval has no width when the rate is 0. No loop or reviewer run on test images had been made. |
