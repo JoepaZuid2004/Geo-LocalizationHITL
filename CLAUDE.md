@@ -182,9 +182,9 @@ The journalist can dismiss any layer (PLONK, GLOBE, a clue, an external evidence
 **Layer values.** Factors are divided by their maximum (best cell = 1). Every layer has a minimum value, so no single layer makes a cell impossible:
 
 - Clue layers: minimum 0.05 (one clue can make a cell at most 20× less likely). Constraints: 1 = compatible, 0.05 = incompatible, weak_countries = 0.5. A clue without a lookup match is left out (neutral), never scored 0.
-- AI layers (PLONK; GLOBE's rest of the world): minimum 0.001, because that minimum applies to ~40,000 cells at once: with 0.05, the cells where the AI sees nothing held 80–90% of the fused total and every region became the whole world. Tune on validation for calibration (truth inside the 90% region for ~90% of images, inside the 50% region for ~50%).
-- PLONK layer: a Gaussian kernel density over the samples at every cell centre (bandwidth 100 km, great-circle distance), divided by the maximum; a cell next to a cluster scores high too, and the result does not depend on where cell borders fall.
-- GLOBE layer: the cell with the predicted city (cities500, searched within the predicted country) = 1, rest of the predicted country = 0.5; outside it the value falls with distance d to the predicted country (Tobler's first law; the pilot's errors were mostly nearby countries): 0.5 · exp(−d / 500 km), down to the 0.001 minimum. A country across a narrow sea thus scores higher than the far side of a large neighbour. City not found → country part only.
+- AI layers (PLONK; GLOBE's rest of the world): minimum 0.005, much lower than for clues because it applies to ~40,000 cells at once: with 0.05, the cells where the AI sees nothing held 80–90% of the fused total and every region became the whole world. Tuned on validation together with the PLONK bandwidth and the GLOBE decay, for calibration first and then the smallest 90% region (rq3_protocol.md, section 1): the 50% / 90% regions contain the truth in 46% / 85% of the validation images.
+- PLONK layer: a Gaussian kernel density over the samples at every cell centre (bandwidth 750 km, great-circle distance), divided by the maximum. The bandwidth is much wider than a cell because an image's samples often lie close together but far from the truth; a cell next to a cluster scores high too, and the result does not depend on where cell borders fall.
+- GLOBE layer: the cell with the predicted city (cities500, searched within the predicted country) = 1, rest of the predicted country = 0.5; outside it the value falls with distance d to the predicted country (Tobler's first law; the pilot's errors were mostly nearby countries): 0.5 · exp(−d / 1,000 km), down to the 0.005 minimum. A country across a narrow sea thus scores higher than the far side of a large neighbour. City not found → country part only.
 - External evidence (asymmetric, so a shape small compared with a cell never pushes the true location down): location match / supporting region: every cell the drawn shape touches = 1, all other cells = 0.5 / 0.2 / 0.05 for weak / moderate / strong (a Street View point covers almost none of its cell, yet that cell is where it points). Area ruled out: a cell gets 0.5 / 0.2 / 0.05 to the power f, with f the fraction of the cell the shape covers (ruling out one town barely changes its cell; the power equals giving the layer weight f there); untouched cells = 1. A point is drawn as a circle with a radius the journalist gives.
 
 **Weights.** Every independent source has weight 1 (PLONK, GLOBE, each clue object, each external evidence item); clues from the same object share their weight (1 / number of clues). Weights only affect the search map (regions, candidates); outcomes never depend on chosen weights.
@@ -208,7 +208,7 @@ The claimed country is the country of the place or region, or the country the po
 
 ### Parameters
 
-All parameters live in `sdss/parameters.py`; its hash is logged with every outcome. Within a layer only ratios matter. These are start values: tune them on validation only and fix them before the test run.
+All parameters live in `sdss/parameters.py`; its hash is logged with every outcome. Within a layer only ratios matter. The three AI-layer values (minimum, GLOBE decay, PLONK bandwidth) are tuned on validation; the others are start values. Tune on validation only and fix all of them before the test run.
 
 | Parameter | Value |
 |---|---|
@@ -217,11 +217,11 @@ All parameters live in `sdss/parameters.py`; its hash is logged with every outco
 | Claim radius (point, place) | 20 km |
 | Near-claim margin (C2) | 20 km beyond the claim area |
 | Minimum value, clue layers | 0.05 |
-| Minimum value, AI layers (PLONK, GLOBE far from its country) | 0.001 |
+| Minimum value, AI layers (PLONK, GLOBE far from its country) | 0.005 |
 | Weak countries | 0.5 |
 | GLOBE rest of country | 0.5 |
-| GLOBE distance decay (outside the predicted country) | 500 km |
-| PLONK kernel bandwidth | 100 km |
+| GLOBE distance decay (outside the predicted country) | 1,000 km |
+| PLONK kernel bandwidth | 750 km |
 | External evidence outside (match) / inside (ruled out) | 0.5 / 0.2 / 0.05 for weak / moderate / strong |
 | Target precision (C3): region / city / exact spot | 200 / 25 / 1 km across |
 
@@ -289,7 +289,7 @@ Don't decide these alone; propose options.
 
 **Other**
 
-- The search map after confirmed evidence: AI layers go down to 0.001 and human evidence only to 0.05, so when PLONK is wrong the many low-valued cells still hold most of the total and the 50% region stays large, even with a strong location match (pilot image 1019032148921333: a Kampala claim stayed inside the 50% region). Options: limit the search map to the confirmed area, or lower the value outside strong evidence. To settle with the tuning on validation.
+- The search map after confirmed evidence: AI layers go down to 0.005 and human evidence only to 0.05, so when PLONK is wrong the many low-valued cells still hold most of the total and the 50% region stays large, even with a strong location match (pilot image 1019032148921333: a Kampala claim stayed inside the 50% region). Options: limit the search map to the confirmed area, or lower the value outside strong evidence. To settle with the tuning on validation.
 
 - The fixed list of override reasons for the final verdict (proposal: other evidence, tool evidence wrong, precision insufficient, source context, other); until then any reason code is accepted.
 

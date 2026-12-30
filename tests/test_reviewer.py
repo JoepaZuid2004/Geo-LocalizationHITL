@@ -217,10 +217,19 @@ def test_a_round_is_logged_with_its_input_answer_and_areas(session, tmp_path):
     assert session.messages[-1]["role"] == "reviewer"
 
 
-def test_the_claim_and_unshared_context_never_reach_the_reviewer(session, tmp_path):
+def test_the_claim_and_unshared_context_never_reach_the_reviewer(session, world, tmp_path):
     sent = []
     run_review(session, config(tmp_path), ask=fake_ask(sent))
-    assert "TR" not in sent[0].split() and "Turkey" not in sent[0] and "Istanbul" not in sent[0]
+    # The same case without a claim or context gives the same text, word for word. (The
+    # claimed country's name may appear: the search map can point there by itself.)
+    (tmp_path / "no_claim").mkdir()
+    image, plonk, globe = fake_runs(tmp_path / "no_claim")
+    without = CaseSession.start(world, CaseDatabase(tmp_path / "no_claim" / "cases"), image,
+                                plonk, globe, "city")
+    without.evaluate()
+    unclaimed = []
+    run_review(without, config(tmp_path), ask=fake_ask(unclaimed))
+    assert sent == unclaimed and "Istanbul" not in sent[0]
     run_review(session, config(tmp_path), context="A source says Istanbul.", ask=fake_ask(sent))
     assert "Istanbul" in sent[1]
     assert "context@v1" in json.loads(

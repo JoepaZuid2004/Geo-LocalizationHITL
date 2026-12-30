@@ -60,7 +60,7 @@ def test_plonk_peak_is_1_and_values_follow_the_gaussian_kernel():
     d = distance_km(lat, lon, n_lat, n_lon)
     expected = math.exp(-0.5 * (d / p.PLONK_BANDWIDTH_KM) ** 2)
     assert layer.values[neighbour] == pytest.approx(expected, rel=1e-6)
-    assert layer.values[PARIS] == p.PLONK_MIN_VALUE  # ~430 km: far below the floor
+    assert layer.values[SEA] == p.PLONK_MIN_VALUE  # ~6,400 km away: far below the floor
     assert layer.details == {"n_samples": 10, "peak_cell": AMSTERDAM,
                              "minimum": p.PLONK_MIN_VALUE,
                              "bandwidth_km": p.PLONK_BANDWIDTH_KM}
@@ -82,15 +82,15 @@ def test_plonk_covers_every_cell_within_bounds():
 
 def test_plonk_minimum_can_be_overridden_for_tuning():
     layer = plonk_layer([52.37], [4.90], CELLS, minimum=0.2)
-    assert layer.values[PARIS] == 0.2
+    assert layer.values[SEA] == 0.2
     assert layer.details["minimum"] == 0.2
 
 
 def test_plonk_more_samples_means_higher_value():
     (a_lat, a_lon), (p_lat, p_lon) = centre(AMSTERDAM), centre(PARIS)
-    layer = plonk_layer([a_lat] * 3 + [p_lat], [a_lon] * 3 + [p_lon], CELLS)
+    layer = plonk_layer([a_lat] * 3 + [p_lat], [a_lon] * 3 + [p_lon], CELLS, bandwidth_km=100)
     assert layer.values[AMSTERDAM] == 1.0
-    # The two clusters lie ~430 km apart, so they barely add to each other.
+    # The clusters lie ~430 km apart: with this bandwidth they barely add to each other.
     assert layer.values[PARIS] == pytest.approx(1 / 3, abs=1e-3)
 
 
@@ -168,8 +168,8 @@ def test_globe_minimum_can_be_overridden_for_tuning():
 def test_ai_minimum_is_far_below_clue_minimum():
     # With ~40,000 cells, an AI minimum near the clue minimum makes every region the
     # whole world (pilot, 2 Dec 2026).
-    assert p.PLONK_MIN_VALUE < p.MIN_VALUE / 10
-    assert p.GLOBE_MIN_VALUE < p.MIN_VALUE / 10
+    assert p.PLONK_MIN_VALUE <= p.MIN_VALUE / 10
+    assert p.GLOBE_MIN_VALUE <= p.MIN_VALUE / 10
 
 
 def test_globe_without_country_gives_no_layer():

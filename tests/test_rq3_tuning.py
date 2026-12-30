@@ -3,10 +3,10 @@
 import numpy as np
 import pytest
 
-from eval.rq3_tuning import choose, folds, measure, miss
+from eval.rq3_tuning import choose, closest, folds, measure, miss, plonk_densities
 from sdss.fusion import fuse
-from sdss.grid import cell_of
-from sdss.layers import Layer
+from sdss.grid import cell_centres, cell_of
+from sdss.layers import Layer, plonk_layer
 
 CELLS = sorted({cell_of(lat, lon) for lat in range(-60, 61, 12) for lon in range(-170, 171, 17)})
 
@@ -27,6 +27,15 @@ def test_the_fast_version_gives_the_same_regions_as_the_sdss():
             assert found[f"area{label}"] == len(region)
 
 
+def test_the_fast_plonk_layer_is_exactly_the_sdss_layer():
+    rng = np.random.default_rng(0)
+    lats, lons = list(rng.normal(10, 3, 250)), list(rng.normal(20, 3, 250))
+    fast = plonk_densities(lats, lons, *cell_centres(CELLS), [100.0, 1000.0])
+    for bandwidth, values in fast.items():
+        layer = plonk_layer(lats, lons, CELLS, minimum=0.0, bandwidth_km=bandwidth)
+        assert values.tolist() == [layer.values[c] for c in CELLS]
+
+
 def summary(cover50, cover90, area90, error_km=1000.0):
     return {"cover50": cover50, "cover90": cover90, "area50": 1.0, "area90": area90,
             "error_km": error_km}
@@ -45,7 +54,9 @@ def test_the_distance_error_plays_no_part():
 
 
 def test_no_calibrated_combination_means_no_choice():
-    assert choose({("a",): summary(0.5, 0.8, 1)}) is None
+    table = {("a",): summary(0.5, 0.8, 1), ("b",): summary(0.44, 0.9, 9)}
+    assert choose(table) is None
+    assert closest(table) == ("b",)  # 6 points off instead of 10
 
 
 def test_folds_hold_every_image_once():
