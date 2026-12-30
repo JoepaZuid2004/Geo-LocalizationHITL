@@ -29,7 +29,7 @@ At most three items, one per line, in this format:
 What the types mean:
 - location match: the feature points to this exact place, such as a readable name of a town or business there.
 - supporting region: the feature fits this region or country, but also fits others.
-- area ruled out: the feature does not occur in this place, so the photo cannot be from there. A feature that does occur in a place never rules it out: left-hand traffic cannot rule out a country that drives on the left, and German signs support Germany.
+- area ruled out: the feature does not occur in this place, so the photo cannot be from there. A feature that does occur in a place never rules it out: left-hand traffic cannot rule out a country that drives on the left.
 You do not need one of each type. Rule out only an area that the models or the search map point to.
 Write "- None" if no visible feature supports a suggestion.
 
